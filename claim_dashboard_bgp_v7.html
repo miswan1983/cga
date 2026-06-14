@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dashboard Klaim · PT Barokah Gemilang Perkasa</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config={theme:{extend:{colors:{navy:{DEFAULT:'#1B2A4A',light:'#243558',xlight:'#2E4170'}}}}}
+// suppress tailwind CDN warning
+const _warn=console.warn; console.warn=(...a)=>{ if(a[0]&&String(a[0]).includes('cdn.tailwindcss.com'))return; _warn(...a); };
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+  *{font-family:'Inter',sans-serif;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  .page-anim{animation:fadeIn 0.22s ease}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  .dot-pulse{animation:pulse 1.5s infinite}
+  .scrollbar-thin::-webkit-scrollbar{width:4px}
+  .scrollbar-thin::-webkit-scrollbar-track{background:transparent}
+  .scrollbar-thin::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:4px}
+  @keyframes overdue{0%,100%{background:#FEF2F2}50%{background:#FEE2E2}}
+  .overdue-blink{animation:overdue 2s infinite}
+</style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+<div id="root"></div>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="text/babel">
+const {useState,useEffect,useCallback,useRef,useMemo}=React;
+
+// ═══════════════════════════════════════════════════════
+//  STATIC DATA
+// ═══════════════════════════════════════════════════════
+const USERS_INIT={
+  superadmin:{pass:'bgp@super2026',role:'superadmin',display:'Super Admin',avatar:'S',avatarBg:'#7C3AED',badgeCls:'bg-purple-900 text-purple-300',perms:'Akses Penuh · Edit Semua · User Management',pages:'all'},
+  'admin.cga':{pass:'bgp@admin2026',role:'admin',display:'Miswan',avatar:'M',avatarBg:'#1D4ED8',badgeCls:'bg-blue-900 text-blue-300',perms:'Edit Klaim · Upload Dokumen · Lihat Semua',pages:'all'},
+  operator:{pass:'bgp@ops2026',role:'operator',display:'Operator',avatar:'O',avatarBg:'#065F46',badgeCls:'bg-emerald-900 text-emerald-300',perms:'Input Data · Update Status',pages:'p-dashboard,p-timeline,p-history,p-vessel,p-progress'},
+  viewer:{pass:'bgp@view2026',role:'viewer',display:'Viewer',avatar:'V',avatarBg:'#92400E',badgeCls:'bg-amber-900 text-amber-300',perms:'Lihat Saja · Tidak Dapat Edit',pages:'p-dashboard,p-vessel,p-guide'},
+  auditor:{pass:'bgp@audit2026',role:'auditor',display:'Auditor',avatar:'A',avatarBg:'#9A3412',badgeCls:'bg-orange-900 text-orange-300',perms:'Lihat + Export · Log Audit · No Edit',pages:'p-dashboard,p-detail,p-history,p-vessel,p-guide,p-progress'},
+  direktur:{pass:'bgp@dir2026',role:'superadmin',display:'Direktur',avatar:'D',avatarBg:'#1B2A4A',badgeCls:'bg-purple-900 text-purple-300',perms:'Dashboard Eksekutif · Lihat Semua',pages:'all'},
+};
+
+const VOYAGE_DATA={
+  'V-2026-042':{rute:'Tarakan ke Balikpapan',jenis:'Slow Speed',tgl:'10 Jun 2026',nilai:'Rp 68.450.000',status:'process',batch:'Batch 4 - Dikirim 15 Mei 2026',bukti:'Data AIS + Log Mesin',history:[
+    {dot:'active',date:'14 Jun 2026 08:15',label:'Status diperbarui ke Proses',desc:'Data AIS diverifikasi oleh Tim CGA. Surat kontra disiapkan untuk pengiriman Batch 4.',bc:'bg-blue-100 text-blue-800',bt:'Proses'},
+    {dot:'done',date:'15 Mei 2026 10:00',label:'Masuk Batch 4 - Surat Dikirim',desc:'Surat kontra No. 124/BGP-CGA/V/2026 dikirim ke PIS2330 beserta log mesin original.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim'},
+    {dot:'done',date:'28 Apr 2026 09:00',label:'Dikategorikan ulang dari Pending',desc:'Setelah analisis mendalam, voyage dinilai dapat dibantah. Tim technical siapkan dokumen.',bc:'bg-blue-100 text-blue-800',bt:'Pending ke Proses'},
+    {dot:'warn',date:'20 Jan 2026 14:00',label:'Diterima dan Dianalisis',desc:'Voyage masuk klaim #579. Analisis awal: kecepatan aktual AIS lebih tinggi dari klaim PIS.',bc:'',bt:''}]},
+  'V-2026-041':{rute:'Balikpapan ke Tarakan',jenis:'Over Bunker',tgl:'5 Jun 2026',nilai:'Rp 42.100.000',status:'win',batch:'Batch 2 - Dikirim 1 Mar 2026',bukti:'Draft Survey + Log BBM',history:[
+    {dot:'done',date:'2 Jun 2026 16:45',label:'MENANG - Dikonfirmasi PIS',desc:'PIS2330 menerima kontra klaim. Nilai Rp 42.1 jt dibatalkan.',bc:'bg-emerald-100 text-emerald-800',bt:'MENANG'},
+    {dot:'done',date:'10 Mei 2026 09:00',label:'Respons PIS: Diterima',desc:'PIS menyatakan secara verbal menerima kontra klaim, menunggu surat resmi.',bc:'bg-blue-100 text-blue-800',bt:'Respons Positif'},
+    {dot:'done',date:'1 Mar 2026 09:30',label:'Surat Kontra Batch 2 Dikirim',desc:'Surat No. 098/BGP-CGA/III/2026 dikirim beserta data draft survey muatan penuh.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim'},
+    {dot:'done',date:'20 Jan 2026 14:00',label:'Dianalisis - Dapat Dibantah',desc:'Konsumsi BBM aktual sesuai kondisi muatan penuh. Draft survey mendukung justifikasi.',bc:'bg-blue-100 text-blue-800',bt:'Analisis'}]},
+  'V-2026-038':{rute:'Tarakan ke Nunukan',jenis:'Slow Speed',tgl:'28 Mei 2026',nilai:'Rp 55.200.000',status:'win',batch:'Batch 1 - Dikirim 1 Feb 2026',bukti:'Data BMKG Arus Laut',history:[
+    {dot:'done',date:'20 Feb 2026 10:00',label:'MENANG - PIS Menerima',desc:'Data arus laut BMKG Tarakan terbukti menyebabkan penurunan kecepatan efektif.',bc:'bg-emerald-100 text-emerald-800',bt:'MENANG'},
+    {dot:'done',date:'1 Feb 2026 08:00',label:'Surat Kontra Batch 1 Dikirim',desc:'Surat No. 045/BGP-CGA/II/2026 dikirim dengan lampiran data arus BMKG dan AIS.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim'},
+    {dot:'done',date:'22 Jan 2026',label:'Dianalisis - Bukti Kuat',desc:'BMKG: arus berlawanan 2.1 knot saat voyage. Kecepatan GPS lebih tinggi dari klaim PIS.',bc:'bg-emerald-100 text-emerald-800',bt:'Bukti Kuat'}]},
+  'V-2026-035':{rute:'Balikpapan ke Tarakan',jenis:'Gabungan (SS+OB)',tgl:'20 Mei 2026',nilai:'Rp 89.300.000',status:'process',batch:'Batch 3 - Dikirim 1 Mei 2026',bukti:'Menunggu BMKG Update',history:[
+    {dot:'active',date:'10 Jun 2026 09:00',label:'Menunggu data BMKG tambahan',desc:'Request ke BMKG Balikpapan dikirim 5 Jun. Estimasi respons 7-14 hari kerja.',bc:'bg-amber-100 text-amber-800',bt:'Pending Data'},
+    {dot:'done',date:'1 Mei 2026 09:30',label:'Surat Kontra Batch 3 Dikirim',desc:'Surat No. 118/BGP-CGA/V/2026 dikirim untuk komponen SS. OB menyusul setelah BMKG.',bc:'bg-amber-100 text-amber-800',bt:'Partial Dikirim'},
+    {dot:'done',date:'25 Jan 2026',label:'Dianalisis - Gabungan SS+OB',desc:'Voyage kena dua klaim. SS dapat dibantah BMKG, OB butuh draft survey tambahan.',bc:'bg-blue-100 text-blue-800',bt:'Kompleks'}]},
+  'V-2026-031':{rute:'Tarakan ke Balikpapan',jenis:'Slow Speed',tgl:'12 Mei 2026',nilai:'Rp 61.750.000',status:'lost',batch:'Batch 1 - Dikirim 1 Feb 2026',bukti:'Bukti tidak mencukupi',history:[
+    {dot:'lost',date:'15 Mar 2026 10:00',label:'KALAH - PIS Menolak Kontra',desc:'PIS menolak kontra klaim. Kecepatan di bawah kontrak 9.5 knot bahkan dengan koreksi arus.',bc:'bg-red-100 text-red-800',bt:'KALAH'},
+    {dot:'warn',date:'20 Feb 2026 14:00',label:'PIS Minta Klarifikasi',desc:'PIS mempertanyakan data AIS. Minta log mesin fisik dan sertifikat speed trial.',bc:'bg-amber-100 text-amber-800',bt:'Disputed'},
+    {dot:'done',date:'1 Feb 2026',label:'Surat Kontra Batch 1 Dikirim',desc:'Kontra klaim dikirim dengan data AIS. Gap 0.4 knot dari target kontrak.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim'},
+    {dot:'done',date:'20 Jan 2026',label:'Dianalisis - Bukti Lemah',desc:'AIS: 9.1 knot vs kontrak 9.5 knot. Tidak ada data cuaca signifikan.',bc:'bg-red-100 text-red-800',bt:'Risiko Tinggi'}]},
+  'V-2026-028':{rute:'Nunukan ke Tarakan',jenis:'Over Bunker',tgl:'4 Mei 2026',nilai:'Rp 38.900.000',status:'win',batch:'Batch 2 - Dikirim 1 Mar 2026',bukti:'Muatan penuh + Manuver',history:[
+    {dot:'done',date:'10 Mei 2026 09:00',label:'MENANG - Dikonfirmasi PIS',desc:'PIS menerima justifikasi: muatan penuh (100% DWT) dan waktu manuver pelabuhan NNK.',bc:'bg-emerald-100 text-emerald-800',bt:'MENANG'},
+    {dot:'done',date:'1 Mar 2026',label:'Surat Kontra Batch 2 Dikirim',desc:'Lampiran: draft survey 100% DWT, log manuver NNK (3.5 jam), konsumsi BBM per jam.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim'},
+    {dot:'done',date:'21 Jan 2026',label:'Dianalisis - Kuat untuk Dibantah',desc:'Muatan penuh dari draft survey. Konsumsi BBM terjustifikasi dengan port log.',bc:'bg-emerald-100 text-emerald-800',bt:'Bukti Kuat'}]},
+};
+
+const CLAIM_ROWS_INIT=[
+  {id:'V-2026-042',rank:1,rute:'Tarakan → Balikpapan',jenis:'Slow Speed',jType:'slow-speed',tgl:'10 Jun 2026',nilai:'Rp 68.450.000',nilaiUSD:'USD 4,280',status:'process',ket:'Data kecepatan disiapkan',noSurat:'124/BGP-CGA/V/2026',fleet:'FLEET I'},
+  {id:'V-2026-041',rank:2,rute:'Balikpapan → Tarakan',jenis:'Over Bunker',jType:'over-bunker',tgl:'5 Jun 2026',nilai:'Rp 42.100.000',nilaiUSD:'USD 2,631',status:'win',ket:'Cuaca buruk terbukti',noSurat:'098/BGP-CGA/III/2026',fleet:'FLEET I'},
+  {id:'V-2026-038',rank:3,rute:'Tarakan → Nunukan',jenis:'Slow Speed',jType:'slow-speed',tgl:'28 Mei 2026',nilai:'Rp 55.200.000',nilaiUSD:'USD 3,450',status:'win',ket:'Arus laut terverifikasi',noSurat:'045/BGP-CGA/II/2026',fleet:'FLEET II'},
+  {id:'V-2026-035',rank:4,rute:'Balikpapan → Tarakan',jenis:'Gabungan',jType:'gabungan',tgl:'20 Mei 2026',nilai:'Rp 89.300.000',nilaiUSD:'USD 5,581',status:'process',ket:'Menunggu data BMKG',noSurat:'118/BGP-CGA/V/2026',fleet:'FLEET I'},
+  {id:'V-2026-031',rank:5,rute:'Tarakan → Balikpapan',jenis:'Slow Speed',jType:'slow-speed',tgl:'12 Mei 2026',nilai:'Rp 61.750.000',nilaiUSD:'USD 3,859',status:'lost',ket:'Bukti tidak cukup',noSurat:'—',fleet:'FLEET III'},
+  {id:'V-2026-028',rank:6,rute:'Nunukan → Tarakan',jenis:'Over Bunker',jType:'over-bunker',tgl:'4 Mei 2026',nilai:'Rp 38.900.000',nilaiUSD:'USD 2,431',status:'win',ket:'Muatan lebih terbukti',noSurat:'098/BGP-CGA/III/2026',fleet:'FLEET II'},
+];
+
+const PROGRESS_INIT=[
+  {id:'PR-001',kapal:'SPOB Sultan Samudera',deskripsi:'Slow Speed Batch 1 — 8 voyage terverifikasi BMKG',progress:'Kontra dikirim, menunggu konfirmasi PIS',hari:45,status:'selesai',usd:22500,idr:'Rp 360 jt',dueDate:'2026-03-15'},
+  {id:'PR-002',kapal:'SPOB Sultan Samudera',deskripsi:'Over Bunker Batch 2 — draft survey 6 voyage',progress:'PIS menerima 6 dari 10 voyage, negosiasi 4 sisanya',hari:18,status:'proses',usd:14200,idr:'Rp 227 jt',dueDate:'2026-07-30'},
+  {id:'PR-003',kapal:'MT Barokah Jaya',deskripsi:'Slow Speed Batch 1 — data AIS vs klaim PIS',progress:'Overdue! Dokumen log mesin belum diterima Technical',hari:52,status:'overdue',usd:18700,idr:'Rp 299 jt',dueDate:'2026-04-28'},
+  {id:'PR-004',kapal:'SPOB Sultan Samudera',deskripsi:'Gabungan SS+OB Batch 3 — menunggu BMKG',progress:'Request BMKG Balikpapan dikirim 5 Jun, estimasi 7-14 hari',hari:2,status:'baru',usd:5600,idr:'Rp 89 jt',dueDate:'2026-07-24'},
+  {id:'PR-005',kapal:'SPOB Nusantara Prima',deskripsi:'Over Bunker 3 voyage — muatan penuh terbukti',progress:'Selesai — PIS menerima semua kontra klaim',hari:31,status:'selesai',usd:8900,idr:'Rp 142 jt',dueDate:'2026-05-10'},
+];
+
+const NAV_ITEMS=[
+  {id:'p-dashboard',icon:'📊',label:'Dashboard Utama'},
+  {id:'p-detail',icon:'🔍',label:'Analisis Detail'},
+  {id:'p-vessel',icon:'🚢',label:'Per Kapal'},
+  {id:'p-timeline',icon:'📅',label:'Timeline Sanggahan'},
+  {id:'p-progress',icon:'📌',label:'Progress Sanggahan'},
+  {id:'p-history',icon:'🗃',label:'History Klaim'},
+  {id:'p-guide',icon:'📖',label:'Panduan Tampilan'},
+];
+
+// ═══════════════════════════════════════════════════════
+//  SHARED UI
+// ═══════════════════════════════════════════════════════
+const SL={win:'bg-emerald-100 text-emerald-800',lost:'bg-red-100 text-red-800',process:'bg-blue-100 text-blue-800',pending:'bg-amber-100 text-amber-800'};
+const ST={win:'Menang',lost:'Kalah',process:'Proses',pending:'Pending'};
+
+function Pill({status,onClick,small=false}){
+  return <span onClick={onClick} className={`inline-block rounded-full font-semibold cursor-pointer hover:opacity-75 transition-opacity ${small?'px-1.5 py-0 text-[9px]':'px-2.5 py-0.5 text-[10.5px]'} ${SL[status]}`}>{ST[status]}</span>;
+}
+function Card({children,cls=''}){return <div className={`bg-white rounded-xl border border-slate-200 overflow-hidden ${cls}`}>{children}</div>;}
+function CHdr({title,sub,right}){
+  return(
+    <div className="px-4 py-3 border-b border-slate-200 flex items-start justify-between gap-3">
+      <div className="min-w-0"><div className="text-[13px] font-bold text-slate-800 leading-tight">{title}</div>
+      {sub&&<div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{sub}</div>}</div>
+      {right&&<div className="flex-shrink-0 mt-0.5">{right}</div>}
+    </div>
+  );
+}
+function SRow({label,val,vc=''}){
+  return(
+    <div className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0 text-[12px]">
+      <span className="text-slate-500">{label}</span><span className={`font-bold text-slate-800 ${vc}`}>{val}</span>
+    </div>
+  );
+}
+function PBar({label,val,pct,color}){
+  return(
+    <div className="mb-3">
+      <div className="flex justify-between text-[11px] mb-1"><span className="text-slate-500">{label}</span><span className="font-bold" style={{color}}>{val}</span></div>
+      <div className="h-[7px] bg-slate-200 rounded-full overflow-hidden"><div className="h-full rounded-full" style={{width:`${pct}%`,background:color,transition:'width 0.5s'}}/></div>
+    </div>
+  );
+}
+function Tag({children,color='blue'}){
+  const m={blue:'bg-blue-100 text-blue-800',orange:'bg-amber-100 text-amber-800',green:'bg-emerald-100 text-emerald-800',red:'bg-red-100 text-red-800',gray:'bg-slate-100 text-slate-600',purple:'bg-purple-100 text-purple-800'};
+  return <span className={`text-[10px] font-semibold px-2 py-0.5 rounded uppercase tracking-wide ${m[color]||m.blue}`}>{children}</span>;
+}
+function NavLink({onClick,children}){return <button onClick={onClick} className="text-blue-500 hover:underline hover:text-blue-700 transition-colors text-[11px] font-medium">{children}</button>;}
+function FwdBtn({label,onClick}){return <button onClick={onClick} className="flex items-center gap-1.5 px-3.5 py-1.5 text-[11.5px] font-bold bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors">{label}</button>;}
+function Topbar({title,meta,currentUser,extra}){
+  return(
+    <div className="sticky top-0 z-50 bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between gap-3">
+      <div className="min-w-0"><div className="text-[15px] font-bold text-[#1B2A4A] truncate">{title}</div>
+      {meta&&<div className="text-[11px] text-slate-500 mt-0.5 truncate">{meta}</div>}</div>
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full text-[10.5px] font-semibold">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 dot-pulse inline-block"/>Live Data
+        </div>
+        {currentUser&&(
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full text-[10.5px]">
+            <span className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[9px] font-black flex-shrink-0" style={{background:currentUser.avatarBg}}>{currentUser.avatar}</span>
+            <span className="font-bold text-[#1B2A4A]">{currentUser.display}</span>
+            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${currentUser.badgeCls}`}>{currentUser.role}</span>
+          </div>
+        )}
+        {extra}
+      </div>
+    </div>
+  );
+}
+function SubBar({showBack,onBack,crumbs,fwd}){
+  return(
+    <div className="sticky flex items-center gap-2 px-6 py-2 bg-slate-50 border-b border-slate-200 z-40 flex-wrap" style={{top:57}}>
+      {showBack&&<button onClick={onBack} className="flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold border border-slate-200 rounded-lg bg-white text-slate-500 hover:border-[#1B2A4A] hover:text-[#1B2A4A] transition-all">← Kembali</button>}
+      <div className="flex items-center gap-1.5 text-[11.5px] flex-wrap">
+        {crumbs.map((c,i)=>(
+          <span key={i} className="flex items-center gap-1.5">
+            {i>0&&<span className="text-slate-300">·</span>}
+            {c.page?<NavLink onClick={()=>c.nav(c.page)}>{c.label}</NavLink>:<span className={c.active?'font-bold text-[#1B2A4A]':'text-slate-500 font-medium'}>{c.label}</span>}
+          </span>
+        ))}
+      </div>
+      {fwd&&<div className="ml-auto">{fwd}</div>}
+    </div>
+  );
+}
+function Bcrumb({items,navTo}){
+  return(
+    <div className="flex flex-wrap items-center gap-1.5 mb-4 text-[11px] bg-white border border-slate-200 rounded-lg px-4 py-2">
+      {items.map((it,i)=>(
+        <span key={i} className="flex items-center gap-1.5">
+          {i>0&&<span className="text-slate-300">›</span>}
+          {it.page?<NavLink onClick={()=>navTo(it.page)}>{it.label}</NavLink>:<span className={i===items.length-1?'font-bold text-slate-800':'text-slate-500'}>{it.label}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  EXPORT HELPERS
+// ═══════════════════════════════════════════════════════
+function exportCSV(rows,filename){
+  const hdr=['#','Voyage ID','Rute','Jenis','No Surat','Fleet','Tanggal','Nilai IDR','Nilai USD','Status','Keterangan'];
+  const body=rows.map(r=>[r.rank,r.id,r.rute,r.jenis,r.noSurat||'—',r.fleet||'—',r.tgl,r.nilai,r.nilaiUSD||'—',ST[r.status]||r.status,r.ket]);
+  const csv=[hdr,...body].map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=filename+'.csv';a.click();URL.revokeObjectURL(url);
+}
+function exportExcelLike(rows,filename){
+  const hdr='<tr style="background:#1B2A4A;color:white;font-weight:bold"><th>No</th><th>Voyage ID</th><th>Rute</th><th>Jenis</th><th>No Surat</th><th>Fleet</th><th>Tanggal</th><th>Nilai IDR</th><th>Nilai USD</th><th>Status</th><th>Keterangan</th></tr>';
+  const sc={win:'#D1FAE5',lost:'#FEE2E2',process:'#DBEAFE',pending:'#FEF3C7'};
+  const body=rows.map(r=>`<tr style="background:${sc[r.status]||'white'}"><td>${r.rank}</td><td><b>${r.id}</b></td><td>${r.rute}</td><td>${r.jenis}</td><td>${r.noSurat||'—'}</td><td>${r.fleet||'—'}</td><td>${r.tgl}</td><td>${r.nilai}</td><td>${r.nilaiUSD||'—'}</td><td><b>${ST[r.status]||r.status}</b></td><td>${r.ket}</td></tr>`).join('');
+  const html=`<html><head><meta charset="utf-8"><style>table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px 10px;font-size:12px;font-family:Calibri}</style></head><body><h2 style="font-family:Calibri;color:#1B2A4A">PT Barokah Gemilang Perkasa — Data Klaim #579</h2><table>${hdr}${body}</table><p style="font-size:10px;color:#888;font-family:Calibri">Diekspor: ${new Date().toLocaleString('id-ID')} · CMS BGP v3.1</p></body></html>`;
+  const blob=new Blob([html],{type:'application/vnd.ms-excel;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download=filename+'.xls';a.click();URL.revokeObjectURL(url);
+}
+
+// ═══════════════════════════════════════════════════════
+//  VOYAGE MODAL
+// ═══════════════════════════════════════════════════════
+function VoyageModal({id,onClose,navTo}){
+  const d=VOYAGE_DATA[id];
+  useEffect(()=>{const h=e=>e.key==='Escape'&&onClose();window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);},[onClose]);
+  if(!d)return null;
+  const dotCls={active:'w-3 h-3 rounded-full bg-blue-500 ring-4 ring-blue-100 mt-0.5 flex-shrink-0',done:'w-3 h-3 rounded-full bg-emerald-500 mt-0.5 flex-shrink-0',warn:'w-3 h-3 rounded-full bg-amber-400 mt-0.5 flex-shrink-0',lost:'w-3 h-3 rounded-full bg-red-500 mt-0.5 flex-shrink-0'};
+  return(
+    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl w-full max-w-[580px] max-h-[90vh] overflow-y-auto shadow-2xl scrollbar-thin" onClick={e=>e.stopPropagation()}>
+        <div className="px-5 py-4 flex items-start justify-between" style={{background:'linear-gradient(135deg,#1B2A4A,#2E4170)'}}>
+          <div><div className="text-white font-black text-[15px]">{id}</div><div className="text-blue-300 text-[11px] mt-0.5">{d.rute} — {d.jenis}</div></div>
+          <button onClick={onClose} className="text-slate-300 hover:text-white text-xl ml-4 mt-0.5">✕</button>
+        </div>
+        <div className="p-5">
+          <div className="grid grid-cols-2 gap-3 mb-5">
+            <div className="bg-slate-50 rounded-xl p-3">
+              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Info Voyage</div>
+              <SRow label="Rute" val={d.rute}/><SRow label="Jenis Klaim" val={d.jenis}/><SRow label="Tgl Berangkat" val={d.tgl}/><SRow label="Nilai Klaim PIS" val={d.nilai} vc="text-red-600"/>
+            </div>
+            <div className="bg-slate-50 rounded-xl p-3">
+              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Status Saat Ini</div>
+              <div className="mb-2"><Pill status={d.status}/></div>
+              <div className="text-[11px] text-slate-500 mb-1">Batch: {d.batch}</div>
+              <div className="text-[11px] text-slate-500 mb-3">Bukti: {d.bukti}</div>
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={()=>{navTo('p-timeline');onClose();}} className="px-2.5 py-1 text-[10px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 hover:border-blue-400 transition-all">📅 Timeline</button>
+                <button onClick={()=>{navTo('p-history');onClose();}} className="px-2.5 py-1 text-[10px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 hover:border-blue-400 transition-all">🗃 History</button>
+              </div>
+            </div>
+          </div>
+          <div className="text-[12px] font-bold text-[#1B2A4A] pb-2 mb-3 border-b-2 border-blue-500">🕐 History Perubahan Status Voyage Ini</div>
+          <div className="space-y-0 pl-1">
+            {d.history.map((h,i)=>(
+              <div key={i} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <div className={dotCls[h.dot]||dotCls.done}/>
+                  {i<d.history.length-1&&<div className="w-px flex-1 bg-slate-200 my-1 min-h-[12px]"/>}
+                </div>
+                <div className="pb-3">
+                  <div className="text-[10px] text-slate-400 font-semibold">{h.date}</div>
+                  <div className="text-[12px] font-bold text-slate-800 mt-0.5">{h.label}</div>
+                  <div className="text-[11.5px] text-slate-500 mt-0.5 leading-relaxed">{h.desc}</div>
+                  {h.bt&&<span className={`inline-block mt-1 text-[9.5px] font-semibold px-2 py-0.5 rounded ${h.bc}`}>{h.bt}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  FORM MODAL — TAMBAH / EDIT VOYAGE
+// ═══════════════════════════════════════════════════════
+function VoyageForm({existing,onSave,onClose}){
+  const [form,setForm]=useState(existing||{id:'',rute:'',jenis:'Slow Speed',tgl:'',nilai:'',status:'process',ket:'',noSurat:'',fleet:'FLEET I'});
+  const set=(k,v)=>setForm(f=>({...f,[k]:v}));
+  const save=()=>{if(!form.id||!form.rute||!form.tgl){alert('ID, Rute, dan Tanggal wajib diisi.');return;}onSave(form);};
+  return(
+    <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl w-full max-w-[520px] shadow-2xl overflow-hidden" onClick={e=>e.stopPropagation()}>
+        <div className="px-5 py-4 flex items-center justify-between" style={{background:'linear-gradient(135deg,#1B2A4A,#2E4170)'}}>
+          <div className="text-white font-black text-[14px]">{existing?'✏️ Edit Voyage':'➕ Tambah Voyage Baru'}</div>
+          <button onClick={onClose} className="text-slate-300 hover:text-white text-xl">✕</button>
+        </div>
+        <div className="p-5 grid grid-cols-2 gap-3">
+          {[['id','Voyage ID','text','V-2026-XXX'],['rute','Rute','text','Tarakan → Balikpapan'],['tgl','Tanggal Berangkat','date',''],['nilai','Nilai Klaim (IDR)','text','Rp 0'],['noSurat','No. Surat Kontra','text','XXX/BGP-CGA/VI/2026'],['nilaiUSD','Nilai Klaim (USD)','text','USD 0']].map(([k,lbl,type,ph])=>(
+            <div key={k}>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">{lbl}</label>
+              <input type={type} value={form[k]||''} onChange={e=>set(k,e.target.value)} placeholder={ph}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"/>
+            </div>
+          ))}
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Jenis Klaim</label>
+            <select value={form.jenis} onChange={e=>set('jenis',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 bg-white">
+              {['Slow Speed','Over Bunker','Gabungan','Off Hire'].map(j=><option key={j}>{j}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</label>
+            <select value={form.status} onChange={e=>set('status',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 bg-white">
+              <option value="process">Proses</option><option value="win">Menang</option><option value="lost">Kalah</option><option value="pending">Pending</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Fleet</label>
+            <select value={form.fleet||'FLEET I'} onChange={e=>set('fleet',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 bg-white">
+              {['FLEET I','FLEET II','FLEET III','FLEET IV','FLEET V'].map(f=><option key={f}>{f}</option>)}
+            </select>
+          </div>
+          <div className="col-span-2">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Keterangan</label>
+            <textarea value={form.ket||''} onChange={e=>set('ket',e.target.value)} rows={2} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 resize-none"/>
+          </div>
+        </div>
+        <div className="px-5 pb-5 flex justify-end gap-2">
+          <button onClick={onClose} className="px-4 py-2 text-[12px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-all">Batal</button>
+          <button onClick={save} className="px-5 py-2 text-[12px] font-bold bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-all">💾 Simpan</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  KPI CARD
+// ═══════════════════════════════════════════════════════
+function KCard({color,icon,label,value,unit,change,up,hint,onClick}){
+  const top={blue:'#3B82F6',green:'#10B981',orange:'#F59E0B',red:'#EF4444',purple:'#8B5CF6'};
+  const chg={'true':'text-emerald-600','false':'text-red-500','null':'text-slate-500'};
+  return(
+    <div onClick={onClick} className="relative bg-white rounded-xl border border-slate-200 p-4 cursor-pointer hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 overflow-hidden select-none">
+      <div className="absolute top-0 left-0 right-0 h-[3px] rounded-t-xl" style={{background:top[color]||top.blue}}/>
+      <div className="absolute right-3 top-3 text-2xl opacity-10 select-none">{icon}</div>
+      <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">{label}</div>
+      <div className="text-[26px] font-black text-slate-800 leading-none">{value}<span className="text-[12px] font-medium text-slate-500 ml-1">{unit}</span></div>
+      {change&&<div className={`mt-1.5 text-[11px] font-semibold ${chg[String(up)]||chg.null}`}>{change}</div>}
+      {hint&&<div className="text-[9px] text-slate-400 mt-1">{hint}</div>}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  LOGIN
+// ═══════════════════════════════════════════════════════
+function Login({onLogin,users}){
+  const [u,setU]=useState('');const [p,setP]=useState('');const [err,setErr]=useState(false);
+  const inp=useRef(null);
+  useEffect(()=>inp.current?.focus(),[]);
+  const fill=(u,p)=>{setU(u);setP(p);};
+  const go=()=>{const obj=users[u.trim().toLowerCase()];if(obj&&obj.pass===p){onLogin(obj);setErr(false);}else{setErr(true);setP('');}};
+  const demos=[
+    {role:'👑 Super Admin',cls:'text-purple-700',u:'superadmin',p:'bgp@super2026',d:'Akses penuh · Edit semua'},
+    {role:'🔑 Admin CGA',cls:'text-blue-700',u:'admin.cga',p:'bgp@admin2026',d:'Edit klaim · Upload dok'},
+    {role:'⚙ Operator',cls:'text-emerald-700',u:'operator',p:'bgp@ops2026',d:'Input data · Update status'},
+    {role:'👁 Viewer',cls:'text-amber-700',u:'viewer',p:'bgp@view2026',d:'Lihat saja · No edit'},
+    {role:'🔍 Auditor',cls:'text-orange-700',u:'auditor',p:'bgp@audit2026',d:'Lihat + Export data'},
+    {role:'🏢 Direktur',cls:'text-purple-700',u:'direktur',p:'bgp@dir2026',d:'Dashboard eksekutif'},
+  ];
+  return(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center" style={{background:'linear-gradient(135deg,#0F1E38 0%,#1B2A4A 40%,#243558 100%)'}}>
+      <div className="bg-white rounded-2xl w-[400px] max-w-[95vw] shadow-2xl overflow-hidden">
+        <div className="px-8 py-7 text-center" style={{background:'#1B2A4A'}}>
+          <div className="w-[52px] h-[52px] bg-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-3 text-[24px] font-black text-white shadow-lg">B</div>
+          <div className="text-white text-[12px] font-bold tracking-widest uppercase">PT BAROKAH GEMILANG PERKASA</div>
+          <div className="text-blue-400 text-[10px] mt-1 tracking-wide">Claim Management System · CGA Department · v3.2</div>
+        </div>
+        <div className="px-8 py-6">
+          <div className="text-[17px] font-black text-[#1B2A4A]">Selamat Datang</div>
+          <div className="text-[11.5px] text-slate-500 mb-5">Masuk untuk mengakses dashboard klaim armada BGP</div>
+          {err&&<div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-[11.5px] text-red-700 mb-3 font-medium">⚠ Username atau password salah. Coba lagi.</div>}
+          <div className="mb-3"><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Username</label>
+            <input ref={inp} className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-[13px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all" value={u} onChange={e=>setU(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()} placeholder="Masukkan username..."/></div>
+          <div className="mb-4"><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Password</label>
+            <input type="password" className="w-full px-3.5 py-2.5 border border-slate-200 rounded-lg text-[13px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all" value={p} onChange={e=>setP(e.target.value)} onKeyDown={e=>e.key==='Enter'&&go()} placeholder="Masukkan password..."/></div>
+          <button onClick={go} className="w-full py-3 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-[13px] font-bold transition-colors">🔐 Masuk ke Dashboard</button>
+          <div className="mt-5 pt-4 border-t border-slate-200">
+            <div className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2">Demo Akun — Klik untuk isi otomatis</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {demos.map((d,i)=>(
+                <button key={i} onClick={()=>fill(d.u,d.p)} className="px-2.5 py-2 border border-slate-200 rounded-lg hover:border-blue-400 hover:bg-blue-50 text-left transition-all">
+                  <div className={`text-[10px] font-bold ${d.cls}`}>{d.role}</div>
+                  <div className="text-[10px] text-slate-500">{d.u}</div>
+                  <div className="text-[9px] text-slate-400">{d.d}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  SIDEBAR
+// ═══════════════════════════════════════════════════════
+function Sidebar({page,navTo,user,logout}){
+  const ok=id=>!user||(user.pages==='all'||user.pages.includes(id));
+  const overdueCount=PROGRESS_INIT.filter(p=>p.status==='overdue').length;
+  return(
+    <nav className="fixed top-0 left-0 bottom-0 w-[220px] z-[100] flex flex-col overflow-y-auto scrollbar-thin" style={{background:'#1B2A4A'}}>
+      <div className="px-[18px] py-5 border-b border-[#2E4170]">
+        <div className="w-9 h-9 bg-blue-500 rounded-lg flex items-center justify-center text-white font-black text-base mb-2.5">B</div>
+        <div className="text-white text-[11px] font-bold uppercase tracking-widest leading-tight">PT Barokah Gemilang Perkasa</div>
+        <div className="text-[9px] mt-0.5 tracking-wide" style={{color:'#7B9BC8'}}>Claim Management System · CGA</div>
+      </div>
+      <div className="text-[9px] font-bold uppercase tracking-widest px-[18px] pt-4 pb-2" style={{color:'#4A6FA5'}}>Menu Utama</div>
+      {NAV_ITEMS.map(it=>{
+        const active=page===it.id,allowed=ok(it.id);
+        return(
+          <button key={it.id} onClick={()=>allowed&&navTo(it.id)} title={!allowed?`Akses terbatas untuk role ${user?.role||'guest'}`:''}
+            className={`flex items-center gap-2.5 px-[18px] py-2.5 text-[12.5px] font-medium w-full text-left relative transition-all ${!allowed?'opacity-35 cursor-not-allowed':'cursor-pointer'} ${active?'':'hover:bg-[#243558]'}`}
+            style={active?{background:'rgba(59,130,246,0.18)',color:'#93C5FD'}:{color:'#8BA8D4'}}>
+            {active&&<div className="absolute left-0 top-0 bottom-0 w-[3px] bg-blue-500 rounded-r"/>}
+            <span className="text-[15px] w-[18px] text-center flex-shrink-0">{it.icon}</span>
+            <span className="flex-1">{it.label}</span>
+            {it.id==='p-progress'&&overdueCount>0&&<span className="text-[9px] font-bold bg-red-500 text-white px-1.5 py-0.5 rounded-full">{overdueCount}</span>}
+          </button>
+        );
+      })}
+      <div className="text-[9px] font-bold uppercase tracking-widest px-[18px] pt-5 pb-2" style={{color:'#4A6FA5'}}>Filter Aktif</div>
+      <div className="px-[18px] text-[11px] leading-7" style={{color:'#7B9BC8'}}>📅 2026 — Semua Bulan<br/>🚢 SPOB Sultan Samudera<br/>📋 Klaim #579/PIS2330</div>
+      <div className="mt-auto">
+        {user&&(
+          <div className="px-3.5 pt-3">
+            <div className="text-[9px] font-bold uppercase tracking-widest mb-2 px-1" style={{color:'#4A6FA5'}}>Sesi Aktif</div>
+            <div className="flex items-center gap-2 px-2.5 py-2 rounded-lg" style={{background:'rgba(255,255,255,0.06)'}}>
+              <div className="w-[30px] h-[30px] rounded-full flex items-center justify-center text-white text-[12px] font-black flex-shrink-0" style={{background:user.avatarBg}}>{user.avatar}</div>
+              <div className="flex-1 min-w-0">
+                <div className="text-[11.5px] font-bold text-[#C5D9F5] truncate">{user.display}</div>
+                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${user.badgeCls}`}>{user.role}</span>
+              </div>
+            </div>
+            <div className="text-[10px] px-1 py-1.5" style={{color:'#4A6FA5'}}>🔑 {user.perms.split('·')[0].trim()}</div>
+          </div>
+        )}
+        <div className="px-3.5 pb-4">
+          <button onClick={logout} className="w-full py-1.5 text-[11px] font-bold rounded-lg border text-red-300 transition-all" style={{background:'rgba(239,68,68,0.12)',border:'1px solid rgba(239,68,68,0.2)'}}
+            onMouseEnter={e=>e.currentTarget.style.background='rgba(239,68,68,0.22)'}
+            onMouseLeave={e=>e.currentTarget.style.background='rgba(239,68,68,0.12)'}>⬅ Keluar / Logout</button>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════════════════
+function Dashboard({navTo,user,openModal,claimRows,setClaimRows}){
+  const [sf,setSF]=useState(null);const [jf,setJF]=useState(null);const [fleetF,setFleetF]=useState('Semua');
+  const [showForm,setShowForm]=useState(false);const [editRow,setEditRow]=useState(null);
+  const canEdit=user&&(user.role==='superadmin'||user.role==='admin'||user.role==='operator');
+  const tSF=s=>setSF(sf===s?null:s);const tJF=j=>setJF(jf===j?null:j);
+  const fleets=['Semua','FLEET I','FLEET II','FLEET III','FLEET IV','FLEET V'];
+  const rows=claimRows.filter(r=>(!sf||r.status===sf)&&(!jf||r.jType===jf)&&(fleetF==='Semua'||r.fleet===fleetF));
+  const saveRow=form=>{
+    const jTypeMap={'Slow Speed':'slow-speed','Over Bunker':'over-bunker','Gabungan':'gabungan','Off Hire':'off-hire'};
+    const newRow={...form,jType:jTypeMap[form.jenis]||'slow-speed',rank:editRow?editRow.rank:claimRows.length+1};
+    if(editRow){setClaimRows(rs=>rs.map(r=>r.id===editRow.id?newRow:r));}
+    else{setClaimRows(rs=>[...rs,newRow]);}
+    setShowForm(false);setEditRow(null);
+  };
+  const deleteRow=id=>{if(window.confirm('Hapus voyage ini?'))setClaimRows(rs=>rs.filter(r=>r.id!==id));};
+  return(
+    <div className="page-anim">
+      <Topbar title="Dashboard Laporan Klaim" meta="Klaim No. 579/PIS2330-PN/2026-S6 · SPOB Sultan Samudera · 40+ Voyage" currentUser={user}
+        extra={<button onClick={()=>window.print()} className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-all">🖨 Print</button>}/>
+      <SubBar crumbs={[{label:'🏠 BGP CGA'},{label:'Dashboard Utama',active:true}]} fwd={<FwdBtn label="Analisis Detail →" onClick={()=>navTo('p-detail')}/>}/>
+      <div className="p-6">
+        {/* Breadcrumb */}
+        <div className="flex flex-wrap items-center gap-2 mb-4 bg-white border border-slate-200 rounded-lg px-4 py-2 text-[11px]">
+          <span>🏠 BGP CGA</span><span className="text-slate-300">›</span><span className="font-bold text-slate-800">Dashboard Utama</span>
+          <div className="ml-auto flex gap-2">
+            {[['p-timeline','📅 Timeline'],['p-detail','🔍 Detail'],['p-history','🗃 History'],['p-vessel','🚢 Kapal'],['p-progress','📌 Progress']].map(([pg,lb])=>(
+              <NavLink key={pg} onClick={()=>navTo(pg)}>{lb}</NavLink>
+            ))}
+          </div>
+        </div>
+        {/* KPI */}
+        <div className="grid grid-cols-5 gap-3 mb-5">
+          <KCard color="blue" icon="📋" label="Total Klaim" value={claimRows.length} unit="voyage" change="↑ 8 dari bulan lalu" up={false} hint="→ Lihat Timeline Sanggahan" onClick={()=>navTo('p-timeline')}/>
+          <KCard color="red" icon="💰" label="Nilai Klaim PIS" value="Rp 2.87" unit="M" change="↑ Rp 340 jt baru" up={false} hint="→ Analisis Detail Nilai" onClick={()=>navTo('p-detail')}/>
+          <KCard color="green" icon="✅" label="Berhasil Ditolak" value={claimRows.filter(r=>r.status==='win').length} unit="klaim" change="↑ Win rate 42.8%" up={true} hint="→ Filter tabel: Menang" onClick={()=>tSF('win')}/>
+          <KCard color="orange" icon="⏳" label="Dalam Proses" value={claimRows.filter(r=>r.status==='process').length} unit="klaim" change="→ Butuh respons" hint="→ Filter tabel: Proses" onClick={()=>tSF('process')}/>
+          <KCard color="purple" icon="🛡" label="Nilai Diselamatkan" value="Rp 1.2" unit="M" change="↑ +Rp 95 jt bulan ini" up={true} hint="→ Lihat History Klaim" onClick={()=>navTo('p-history')}/>
+        </div>
+        {/* Charts */}
+        <div className="grid grid-cols-3 gap-4 mb-4">
+          <div className="col-span-2">
+            <Card>
+              <CHdr title="Tren Klaim Bulanan 2026" sub={<>Slow Speed vs Over Bunker · <NavLink onClick={()=>navTo('p-detail')}>Lihat detail →</NavLink></>} right={<Tag>6 Bulan ↗</Tag>}/>
+              <div className="p-4">
+                <svg width="100%" height="175" viewBox="0 0 560 175">
+                  <line x1="50" y1="20" x2="50" y2="150" stroke="#E2E8F0"/><line x1="50" y1="150" x2="540" y2="150" stroke="#E2E8F0"/>
+                  {[110,75,40].map((y,i)=><line key={i} x1="50" y1={y} x2="540" y2={y} stroke="#F1F5F9" strokeDasharray="4"/>)}
+                  {['0','3','6','9'].map((t,i)=><text key={i} x="42" y={153-i*35} fill="#94A3B8" fontSize="9" textAnchor="end">{t}</text>)}
+                  {['Jan','Feb','Mar','Apr','Mei','Jun'].map((t,i)=><text key={i} x={98+82*i} y="165" fill="#94A3B8" fontSize="9" textAnchor="middle">{t}</text>)}
+                  <polyline points="98,93 180,80 262,67 344,80 426,53 508,67" fill="none" stroke="#3B82F6" strokeWidth="2.5" strokeLinejoin="round"/>
+                  <polyline points="98,120 180,107 262,120 344,93 426,107 508,80" fill="none" stroke="#F59E0B" strokeWidth="2.5" strokeLinejoin="round"/>
+                  {[98,180,262,344,426,508].map((x,i)=>(<React.Fragment key={i}><circle cx={x} cy={[93,80,67,80,53,67][i]} r="4" fill="#3B82F6"/><circle cx={x} cy={[120,107,120,93,107,80][i]} r="4" fill="#F59E0B"/></React.Fragment>))}
+                  <rect x="56" y="20" width="8" height="8" rx="2" fill="#3B82F6"/><text x="68" y="28" fill="#64748B" fontSize="9">Slow Speed</text>
+                  <rect x="130" y="20" width="8" height="8" rx="2" fill="#F59E0B"/><text x="142" y="28" fill="#64748B" fontSize="9">Over Bunker</text>
+                </svg>
+              </div>
+            </Card>
+          </div>
+          <Card>
+            <CHdr title="Distribusi Jenis Klaim" sub={<>Klik untuk filter · <NavLink onClick={()=>navTo('p-detail')}>Detail →</NavLink></>}/>
+            <div className="p-4">
+              <div className="flex justify-center mb-3">
+                <svg width="120" height="120" viewBox="0 0 130 130">
+                  <circle cx="65" cy="65" r="45" fill="none" stroke="#3B82F6" strokeWidth="18" strokeDasharray="147 136" strokeDashoffset="71" transform="rotate(-90 65 65)" className="cursor-pointer hover:opacity-75" onClick={()=>tJF('slow-speed')}/>
+                  <circle cx="65" cy="65" r="45" fill="none" stroke="#F59E0B" strokeWidth="18" strokeDasharray="88 195" strokeDashoffset="-76" transform="rotate(-90 65 65)" className="cursor-pointer hover:opacity-75" onClick={()=>tJF('over-bunker')}/>
+                  <circle cx="65" cy="65" r="45" fill="none" stroke="#8B5CF6" strokeWidth="18" strokeDasharray="48 235" strokeDashoffset="-164" transform="rotate(-90 65 65)" className="cursor-pointer hover:opacity-75" onClick={()=>tJF('gabungan')}/>
+                  <text x="65" y="61" textAnchor="middle" fill="#1E293B" fontSize="16" fontWeight="800">42</text>
+                  <text x="65" y="74" textAnchor="middle" fill="#64748B" fontSize="8">voyage</text>
+                </svg>
+              </div>
+              {[{c:'#3B82F6',l:'Slow Speed',v:22,p:'52%',j:'slow-speed'},{c:'#F59E0B',l:'Over Bunker',v:13,p:'31%',j:'over-bunker'},{c:'#8B5CF6',l:'Gabungan',v:7,p:'17%',j:'gabungan'}].map(it=>(
+                <div key={it.j} onClick={()=>tJF(it.j)} className={`flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0 text-[11.5px] cursor-pointer hover:bg-slate-50 rounded px-1 ${jf===it.j?'bg-blue-50':''}`}>
+                  <div className="flex items-center gap-2"><span className="w-2 h-2 rounded-full" style={{background:it.c}}/>{it.l}</div>
+                  <div><span className="font-bold">{it.v}</span><span className="text-[10px] text-slate-400 ml-1">{it.p}</span></div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+        <div className="grid grid-cols-3 gap-4 mb-4">
+          <Card>
+            <CHdr title="Status Klaim" sub="Klik batang untuk filter"/>
+            <div className="p-4">
+              <svg width="100%" height="135" viewBox="0 0 260 135">
+                {[{x:20,h:60,c:'#10B981',l:'Menang',n:claimRows.filter(r=>r.status==='win').length,s:'win'},{x:100,h:38,c:'#3B82F6',l:'Proses',n:claimRows.filter(r=>r.status==='process').length,s:'process'},{x:180,h:26,c:'#EF4444',l:'Kalah',n:claimRows.filter(r=>r.status==='lost').length,s:'lost'}].map(b=>(
+                  <g key={b.s} className="cursor-pointer" onClick={()=>tSF(b.s)} opacity={sf&&sf!==b.s?0.35:1} style={{transition:'opacity 0.2s'}}>
+                    <rect x={b.x} y={125-b.h} width="40" height={b.h} rx="3" fill={b.c}/><text x={b.x+20} y={120-b.h} textAnchor="middle" fill={b.c} fontSize="11" fontWeight="800">{b.n}</text>
+                    <text x={b.x+20} y="133" textAnchor="middle" fill="#64748B" fontSize="9">{b.l}</text>
+                  </g>
+                ))}
+                <line x1="10" y1="125" x2="240" y2="125" stroke="#E2E8F0"/>
+              </svg>
+            </div>
+          </Card>
+          <Card>
+            <CHdr title={<>Win Rate <NavLink onClick={()=>navTo('p-detail')}>→ Detail</NavLink></>}/>
+            <div className="p-4 text-center">
+              <svg width="160" height="90" viewBox="0 0 160 100" className="mx-auto block">
+                <path d="M 20 90 A 60 60 0 0 1 140 90" fill="none" stroke="#E2E8F0" strokeWidth="14" strokeLinecap="round"/>
+                <path d="M 20 90 A 60 60 0 0 1 140 90" fill="none" stroke="#10B981" strokeWidth="14" strokeLinecap="round" strokeDasharray="188" strokeDashoffset="107"/>
+                <text x="80" y="82" textAnchor="middle" fill="#1E293B" fontSize="22" fontWeight="800">42.8%</text>
+                <text x="80" y="96" textAnchor="middle" fill="#64748B" fontSize="9">Win Rate Keseluruhan</text>
+              </svg>
+              <div className="flex justify-center gap-4 text-[11px] mt-1"><span className="text-emerald-600 font-bold">✔ Menang {claimRows.filter(r=>r.status==='win').length}</span><span className="text-red-500 font-bold">✘ Kalah {claimRows.filter(r=>r.status==='lost').length}</span></div>
+            </div>
+          </Card>
+          <Card>
+            <CHdr title={<>Nilai Klaim <NavLink onClick={()=>navTo('p-detail')}>→ Detail</NavLink></>}/>
+            <div className="p-4">
+              <svg width="100%" height="130" viewBox="0 0 240 130">
+                <text x="5" y="22" fill="#64748B" fontSize="9">Slow Speed</text><rect x="5" y="27" width="142" height="15" rx="3" fill="#3B82F6"/><text x="152" y="39" fill="#1E293B" fontSize="10" fontWeight="700">1.78M</text>
+                <text x="5" y="62" fill="#64748B" fontSize="9">Over Bunker</text><rect x="5" y="67" width="88" height="15" rx="3" fill="#F59E0B"/><text x="98" y="79" fill="#1E293B" fontSize="10" fontWeight="700">1.09M</text>
+                <text x="5" y="102" fill="#64748B" fontSize="9">Diselamatkan</text><rect x="5" y="107" width="97" height="15" rx="3" fill="#10B981"/><text x="107" y="119" fill="#1E293B" fontSize="10" fontWeight="700">1.20M</text>
+              </svg>
+            </div>
+          </Card>
+        </div>
+        {/* Table */}
+        <Card>
+          <CHdr
+            title="Daftar Klaim Terakhir — SPOB Sultan Samudera"
+            sub={<>Klaim #579/PIS2330-PN/2026-S6 · Klik baris untuk detail · <NavLink onClick={()=>navTo('p-timeline')}>Lihat semua 42 voyage →</NavLink></>}
+            right={
+              <div className="flex items-center gap-2 flex-wrap">
+                {(sf||jf||fleetF!=='Semua')&&<span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">Filter aktif · <button onClick={()=>{setSF(null);setJF(null);setFleetF('Semua');}} className="underline">reset</button></span>}
+                {canEdit&&<button onClick={()=>setShowForm(true)} className="flex items-center gap-1 px-2.5 py-1 text-[10.5px] font-bold bg-[#1B2A4A] text-white rounded-lg hover:bg-[#243558] transition-all">+ Tambah</button>}
+                <button onClick={()=>exportExcelLike(rows,'BGP_Klaim_579')} className="flex items-center gap-1 px-2.5 py-1 text-[10.5px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-all">⬇ Excel</button>
+                <button onClick={()=>exportCSV(rows,'BGP_Klaim_579')} className="flex items-center gap-1 px-2.5 py-1 text-[10.5px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-all">⬇ CSV</button>
+                <Tag color="orange"><span className="cursor-pointer" onClick={()=>navTo('p-timeline')}>42 Voyage ↗</span></Tag>
+              </div>
+            }
+          />
+          {/* Fleet filter */}
+          <div className="px-4 py-2 border-b border-slate-100 flex gap-1.5 flex-wrap">
+            {fleets.map(f=><button key={f} onClick={()=>setFleetF(f)} className={`px-2.5 py-1 rounded text-[10px] font-semibold transition-all ${fleetF===f?'bg-[#1B2A4A] text-white':'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{f}</button>)}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[12px]">
+              <thead><tr>{['#','Voyage','Rute ↕','Jenis ↕','Fleet','No. Surat','Tgl','Nilai IDR','Status','Keterangan',...(canEdit?['Aksi']:[])].map(h=>(
+                <th key={h} className="bg-slate-50 px-3 py-2 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wide border-b border-slate-200 whitespace-nowrap">{h}</th>
+              ))}</tr></thead>
+              <tbody>
+                {rows.map(r=>(
+                  <tr key={r.id} onClick={()=>openModal(r.id)} className="cursor-pointer hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0">
+                    <td className="px-3 py-2.5"><span className="w-5 h-5 rounded-full bg-[#1B2A4A] text-white text-[9px] font-bold inline-flex items-center justify-center">{r.rank}</span></td>
+                    <td className="px-3 py-2.5"><span className="text-blue-600 font-semibold hover:underline" onClick={e=>{e.stopPropagation();openModal(r.id);}}>{r.id}</span></td>
+                    <td className="px-3 py-2.5"><span className="hover:text-blue-600 hover:underline cursor-pointer" onClick={e=>{e.stopPropagation();navTo('p-vessel');}}>{r.rute}</span></td>
+                    <td className="px-3 py-2.5"><span className="text-blue-600 font-semibold hover:underline cursor-pointer" onClick={e=>{e.stopPropagation();tJF(r.jType);}}>{r.jenis}</span></td>
+                    <td className="px-3 py-2.5"><span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{r.fleet||'—'}</span></td>
+                    <td className="px-3 py-2.5 text-slate-500 text-[11px]">{r.noSurat||'—'}</td>
+                    <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{r.tgl}</td>
+                    <td className="px-3 py-2.5"><span className="font-bold hover:text-blue-600 cursor-pointer" onClick={e=>{e.stopPropagation();openModal(r.id);}}>{r.nilai}</span></td>
+                    <td className="px-3 py-2.5"><Pill status={r.status} onClick={e=>{e.stopPropagation();tSF(r.status);}}/></td>
+                    <td className="px-3 py-2.5 text-slate-500">{r.ket}</td>
+                    {canEdit&&<td className="px-3 py-2.5" onClick={e=>e.stopPropagation()}>
+                      <div className="flex gap-1">
+                        <button onClick={()=>{setEditRow(r);setShowForm(true);}} className="px-2 py-1 text-[9.5px] font-bold border border-slate-200 rounded bg-white hover:bg-slate-50">✏️</button>
+                        <button onClick={()=>deleteRow(r.id)} className="px-2 py-1 text-[9.5px] font-bold border border-red-200 text-red-600 rounded bg-white hover:bg-red-50">🗑</button>
+                      </div>
+                    </td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-3 border-t border-slate-100 flex flex-wrap gap-2 items-center">
+            <span className="text-[10.5px] text-slate-400 font-semibold">Navigasi Cepat:</span>
+            {[['p-timeline','📅 Timeline'],['p-progress','📌 Progress'],['p-detail','🔍 Analisis'],['p-history','🗃 History'],['p-vessel','🚢 Kapal']].map(([pg,lb])=>(
+              <button key={pg} onClick={()=>navTo(pg)} className="px-2.5 py-1.5 text-[10.5px] font-semibold border border-slate-200 rounded-lg bg-white hover:bg-slate-50 hover:border-[#1B2A4A] transition-all">{lb}</button>
+            ))}
+          </div>
+        </Card>
+      </div>
+      {showForm&&<VoyageForm existing={editRow} onSave={saveRow} onClose={()=>{setShowForm(false);setEditRow(null);}}/>}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  PROGRESS SANGGAHAN (NEW PAGE)
+// ═══════════════════════════════════════════════════════
+function Progress({navTo,onBack,user}){
+  const [progRows,setProgRows]=useState(PROGRESS_INIT);
+  const [flt,setFlt]=useState('semua');
+  const [editPR,setEditPR]=useState(null);
+  const [showPRForm,setShowPRForm]=useState(false);
+  const canEdit=user&&(user.role==='superadmin'||user.role==='admin'||user.role==='operator');
+  const stMap={selesai:{label:'✅ Selesai',bg:'bg-emerald-100',tc:'text-emerald-800'},proses:{label:'⏳ On Proses',bg:'bg-blue-100',tc:'text-blue-800'},overdue:{label:'🚨 Overdue',bg:'bg-red-100',tc:'text-red-800'},baru:{label:'🆕 Baru',bg:'bg-purple-100',tc:'text-purple-800'}};
+  const filtered=progRows.filter(r=>flt==='semua'||r.status===flt);
+  const PRForm=({existing,onSave,onClose})=>{
+    const [f,setF]=useState(existing||{id:'PR-'+String(progRows.length+1).padStart(3,'0'),kapal:'SPOB Sultan Samudera',deskripsi:'',progress:'',hari:0,status:'proses',usd:0,idr:'',dueDate:''});
+    const s=(k,v)=>setF(p=>({...p,[k]:v}));
+    return(
+      <div className="fixed inset-0 z-[999] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+        <div className="bg-white rounded-2xl w-full max-w-[500px] shadow-2xl overflow-hidden" onClick={e=>e.stopPropagation()}>
+          <div className="px-5 py-4 flex items-center justify-between" style={{background:'linear-gradient(135deg,#1B2A4A,#2E4170)'}}>
+            <div className="text-white font-black text-[14px]">{existing?'✏️ Edit Progress':'➕ Tambah Progress Sanggahan'}</div>
+            <button onClick={onClose} className="text-slate-300 hover:text-white text-xl">✕</button>
+          </div>
+          <div className="p-5 grid grid-cols-2 gap-3">
+            <div className="col-span-2"><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Kapal</label>
+              <select value={f.kapal} onChange={e=>s('kapal',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 bg-white">
+                {['SPOB Sultan Samudera','MT Barokah Jaya','SPOB Nusantara Prima'].map(k=><option key={k}>{k}</option>)}
+              </select></div>
+            <div className="col-span-2"><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Deskripsi Klaim</label>
+              <input value={f.deskripsi} onChange={e=>s('deskripsi',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500"/></div>
+            <div className="col-span-2"><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Progress Terkini</label>
+              <textarea value={f.progress} onChange={e=>s('progress',e.target.value)} rows={2} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 resize-none"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Hari Berjalan (H)</label>
+              <input type="number" value={f.hari} onChange={e=>s('hari',+e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Status</label>
+              <select value={f.status} onChange={e=>s('status',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500 bg-white">
+                <option value="baru">🆕 Baru</option><option value="proses">⏳ On Proses</option><option value="selesai">✅ Selesai</option><option value="overdue">🚨 Overdue</option>
+              </select></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Nilai USD</label>
+              <input type="number" value={f.usd} onChange={e=>s('usd',+e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500"/></div>
+            <div><label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Due Date</label>
+              <input type="date" value={f.dueDate} onChange={e=>s('dueDate',e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-[12px] outline-none focus:border-blue-500"/></div>
+          </div>
+          <div className="px-5 pb-5 flex justify-end gap-2">
+            <button onClick={onClose} className="px-4 py-2 text-[12px] font-bold border border-slate-200 rounded-lg bg-white hover:bg-slate-50">Batal</button>
+            <button onClick={()=>onSave(f)} className="px-5 py-2 text-[12px] font-bold bg-blue-500 hover:bg-blue-600 text-white rounded-lg">💾 Simpan</button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+  const savePR=f=>{
+    if(editPR){setProgRows(rs=>rs.map(r=>r.id===editPR.id?f:r));}
+    else{setProgRows(rs=>[...rs,f]);}
+    setShowPRForm(false);setEditPR(null);
+  };
+  const counts={selesai:progRows.filter(r=>r.status==='selesai').length,proses:progRows.filter(r=>r.status==='proses').length,overdue:progRows.filter(r=>r.status==='overdue').length,baru:progRows.filter(r=>r.status==='baru').length};
+  return(
+    <div className="page-anim">
+      <Topbar title="Progress Sanggahan Klaim" meta="Update mingguan posisi sanggahan ke Pertamina" currentUser={user} extra={<Tag color="blue">Klaim #579</Tag>}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'Progress Sanggahan',active:true}]} fwd={<FwdBtn label="Timeline →" onClick={()=>navTo('p-timeline')}/>}/>
+      <div className="p-6">
+        <Bcrumb items={[{label:'🏠 Dashboard',page:'p-dashboard'},{label:'Progress Sanggahan'}]} navTo={navTo}/>
+        {/* Simulasi Posisi */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 mb-5">
+          <div className="text-[12px] font-bold text-slate-700 mb-3">📍 Simulasi Posisi Klaim Saat Ini</div>
+          <div className="flex flex-wrap gap-2">
+            {[{s:'selesai',n:counts.selesai,ex:'H45',c:'bg-emerald-500'},{s:'proses',n:counts.proses,ex:'H18',c:'bg-blue-500'},{s:'overdue',n:counts.overdue,ex:'H52',c:'bg-red-500'},{s:'baru',n:counts.baru,ex:'H2',c:'bg-purple-500'}].map(b=>(
+              <div key={b.s} className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-pointer border transition-all ${flt===b.s?'border-[#1B2A4A] ring-2 ring-[#1B2A4A]/20':'border-slate-200 hover:border-slate-300'} ${b.s==='overdue'&&counts.overdue>0?'overdue-blink':''}`} onClick={()=>setFlt(flt===b.s?'semua':b.s)}>
+                <div className={`w-2 h-2 rounded-full ${b.c}`}/>
+                <span className="text-[11px] font-bold text-slate-700">{stMap[b.s].label}</span>
+                <span className="text-[10px] text-slate-400">{b.ex}</span>
+                <span className={`text-[11px] font-black px-1.5 py-0.5 rounded ${b.c} text-white`}>{b.n}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {/* Table */}
+        <Card>
+          <CHdr title="📅 Progress Sanggahan per Klaim"
+            right={
+              <div className="flex gap-2 items-center">
+                {['semua','selesai','proses','overdue','baru'].map(f=>(
+                  <button key={f} onClick={()=>setFlt(f)} className={`px-2.5 py-1 rounded text-[10px] font-semibold capitalize transition-all ${flt===f?'bg-[#1B2A4A] text-white':'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{f==='semua'?'Semua':stMap[f]?.label||f}</button>
+                ))}
+                {canEdit&&<button onClick={()=>{setEditPR(null);setShowPRForm(true);}} className="flex items-center gap-1 px-2.5 py-1 text-[10.5px] font-bold bg-[#1B2A4A] text-white rounded-lg hover:bg-[#243558] transition-all ml-2">+ Tambah</button>}
+              </div>
+            }
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[12px]">
+              <thead><tr>
+                {['#','Kapal','Deskripsi Klaim','Progress Terkini','H','Status','USD','IDR','Due Date',...(canEdit?['Aksi']:[])].map(h=>(
+                  <th key={h} className="bg-slate-50 px-3 py-2 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wide border-b border-slate-200 whitespace-nowrap">{h}</th>
+                ))}
+              </tr></thead>
+              <tbody>
+                {filtered.map((r,i)=>{
+                  const st=stMap[r.status];
+                  const isOD=r.status==='overdue';
+                  return(
+                    <tr key={r.id} className={`border-b border-slate-100 last:border-0 ${isOD?'bg-red-50':''}`}>
+                      <td className="px-3 py-2.5 text-slate-400 text-[11px]">{i+1}</td>
+                      <td className="px-3 py-2.5 font-semibold text-[11.5px] whitespace-nowrap">{r.kapal}</td>
+                      <td className="px-3 py-2.5 text-[11.5px] text-slate-700 max-w-[200px]">{r.deskripsi}</td>
+                      <td className="px-3 py-2.5 text-[11px] text-slate-500 max-w-[220px]">{r.progress}</td>
+                      <td className="px-3 py-2.5">
+                        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full text-[11px] font-black text-white ${isOD?'bg-red-500':r.status==='selesai'?'bg-emerald-500':r.status==='baru'?'bg-purple-500':'bg-blue-500'}`}>
+                          H{r.hari}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5"><span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${st.bg} ${st.tc}`}>{st.label}</span></td>
+                      <td className="px-3 py-2.5 font-bold text-slate-700">USD {r.usd.toLocaleString()}</td>
+                      <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">{r.idr}</td>
+                      <td className="px-3 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">{r.dueDate||'—'}</td>
+                      {canEdit&&<td className="px-3 py-2.5">
+                        <div className="flex gap-1">
+                          <button onClick={()=>{setEditPR(r);setShowPRForm(true);}} className="px-2 py-1 text-[9.5px] font-bold border border-slate-200 rounded bg-white hover:bg-slate-50">✏️</button>
+                          <button onClick={()=>setProgRows(rs=>rs.filter(x=>x.id!==r.id))} className="px-2 py-1 text-[9.5px] font-bold border border-red-200 text-red-600 rounded bg-white hover:bg-red-50">🗑</button>
+                        </div>
+                      </td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center gap-3 text-[11px] text-slate-500">
+            <span>Total: <strong className="text-slate-800">{filtered.length} item</strong></span>
+            <span>·</span>
+            <span>Total USD: <strong className="text-slate-800">USD {filtered.reduce((a,r)=>a+r.usd,0).toLocaleString()}</strong></span>
+            {counts.overdue>0&&<span className="ml-auto text-red-600 font-bold">⚠ {counts.overdue} item overdue! Segera tindak lanjuti.</span>}
+          </div>
+        </Card>
+      </div>
+      {showPRForm&&<PRForm existing={editPR} onSave={savePR} onClose={()=>{setShowPRForm(false);setEditPR(null);}}/>}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  ANALISIS DETAIL
+// ═══════════════════════════════════════════════════════
+function Detail({navTo,onBack,user}){
+  return(
+    <div className="page-anim">
+      <Topbar title="Analisis Detail Klaim" meta="Breakdown mendalam per jenis pelanggaran" currentUser={user} extra={<Tag color="orange">Klaim #579</Tag>}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'Analisis Detail',active:true}]} fwd={<FwdBtn label="Timeline →" onClick={()=>navTo('p-timeline')}/>}/>
+      <div className="p-6">
+        <Bcrumb items={[{label:'🏠 Dashboard',page:'p-dashboard'},{label:'Analisis Detail'}]} navTo={navTo}/>
+        <div className="grid grid-cols-4 gap-3 mb-5">
+          {[{c:'blue',l:'Rerata Deviasi Kecepatan',v:'−0.8',u:'knot',ch:'Dari target kontrak'},{c:'orange',l:'Rerata Over Bunker',v:'+4.2',u:'MT',ch:'Per voyage'},{c:'green',l:'Voyage Terbantah Berhasil',v:'18',u:'/26',ch:'↑ 69% success rate'},{c:'purple',l:'Rata-rata Waktu Selesai',v:'24',u:'hari',ch:'Per klaim'}].map(k=>(
+            <KCard key={k.l} color={k.c} label={k.l} value={k.v} unit={k.u} change={k.ch}/>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-4 mb-4">
+          <Card>
+            <CHdr title="🔵 Analisis Slow Speed (22 Voyage)" sub="Perbandingan kecepatan PIS vs Aktual BGP" right={<Tag>SS</Tag>}/>
+            <div className="p-4">
+              <PBar label="PIS Klaim (rata-rata)" val="9.2 knot" pct={92} color="#EF4444"/>
+              <PBar label="Aktual BGP (AIS)" val="10.0 knot" pct={100} color="#3B82F6"/>
+              <PBar label="Kontrak Minimal" val="9.5 knot" pct={95} color="#94A3B8"/>
+              <div className="mt-3"><SRow label="Voyage berhasil dibantah" val="14 voyage" vc="text-emerald-600"/><SRow label="Alasan utama bantahan" val="Cuaca / Arus"/><SRow label="Nilai total diklaim PIS" val="Rp 1.78M"/><SRow label="Nilai berhasil ditolak" val="Rp 845 jt" vc="text-emerald-600"/></div>
+            </div>
+          </Card>
+          <Card>
+            <CHdr title="🟡 Analisis Over Bunker (13 Voyage)" sub="Deviasi konsumsi BBM aktual vs kontrak" right={<Tag color="orange">OB</Tag>}/>
+            <div className="p-4">
+              <PBar label="Konsumsi PIS Klaim" val="28.4 MT" pct={88} color="#EF4444"/>
+              <PBar label="Konsumsi Aktual BGP" val="24.2 MT" pct={75} color="#F59E0B"/>
+              <PBar label="Batas Kontrak" val="22.0 MT" pct={68} color="#94A3B8"/>
+              <div className="mt-3"><SRow label="Voyage berhasil dibantah" val="4 voyage" vc="text-emerald-600"/><SRow label="Alasan utama bantahan" val="Muatan penuh / Manuver"/><SRow label="Nilai total diklaim PIS" val="Rp 1.09M"/><SRow label="Nilai berhasil ditolak" val="Rp 355 jt" vc="text-emerald-600"/></div>
+            </div>
+          </Card>
+        </div>
+        <Card className="mb-4">
+          <CHdr title="📋 Distribusi Alasan Bantahan Berhasil" sub="Faktor pembuktian yang paling efektif"/>
+          <div className="p-4">
+            <svg width="100%" height="105" viewBox="0 0 720 105">
+              {[{x:20,w:170,c:'#3B82F6',l:'Cuaca / BMKG (35%)',sl:'Kondisi Cuaca Buruk'},{x:200,w:130,c:'#60A5FA',l:'Arus Laut (27%)',sl:'Data BMKG Arus'},{x:340,w:110,c:'#F59E0B',l:'Muatan (23%)',sl:'Draft Survey'},{x:460,w:72,c:'#8B5CF6',l:'Lainnya (15%)',sl:'Manuver dll'}].map((b,i)=>(
+                <g key={i}><text x={b.x} y="16" fill="#64748B" fontSize="9">{b.sl}</text><rect x={b.x} y="22" width={b.w} height="20" rx="3" fill={b.c}/><text x={b.x+5} y="36" fill="white" fontSize="9" fontWeight="600">{b.l}</text></g>
+              ))}
+            </svg>
+          </div>
+        </Card>
+        <Card>
+          <CHdr title="⏱ Timeline Penyelesaian Klaim #579"/>
+          <div className="p-4">
+            <div className="flex items-start">
+              {[{icon:'✓',c:'#10B981',l:'Diterima',d:'15 Jan 2026',done:true},{icon:'✓',c:'#10B981',l:'Dianalisis',d:'20 Jan 2026',done:true},{icon:'3',c:'#3B82F6',l:'Kontra Dikirim',d:'Feb–Jun 2026'},{icon:'4',c:'#E2E8F0',l:'Negosiasi',d:'Dalam proses',gray:true},{icon:'5',c:'#E2E8F0',l:'Selesai',d:'Des 2026',gray:true}].map((s,i,arr)=>(
+                <div key={i} className="flex-1 text-center relative">
+                  {i<arr.length-1&&<div className="absolute top-4 left-1/2 right-0 h-[3px]" style={{background:s.done?'#10B981':'#E2E8F0',zIndex:0}}/>}
+                  <div className="relative z-10 w-8 h-8 rounded-full mx-auto flex items-center justify-center font-black text-[13px]" style={{background:s.c,color:s.gray?'#94A3B8':'white'}}>{s.icon}</div>
+                  <div className="mt-2 text-[10.5px] font-bold" style={{color:s.gray?'#94A3B8':s.c}}>{s.l}</div>
+                  <div className="text-[9.5px] text-slate-400">{s.d}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  PER KAPAL
+// ═══════════════════════════════════════════════════════
+function Vessel({navTo,onBack,user}){
+  const vessels=[
+    {icon:'🚢',name:'SPOB Sultan Samudera',spec:'1,200 DWT · GT 785',grad:'linear-gradient(135deg,#1B2A4A,#2E4170)',klaim:'42 voyage',kc:'text-red-500',wr:'42.8%',nilai:'Rp 2.87M',last:'10 Jun 2026',rute:'TRK ↔ BPN',fleet:'FLEET I'},
+    {icon:'⛵',name:'MT Barokah Jaya',spec:'3,500 DWT · GT 1,850',grad:'linear-gradient(135deg,#1e3a5f,#2563EB)',klaim:'18 voyage',kc:'text-amber-500',wr:'61.1%',nilai:'Rp 1.45M',last:'8 Jun 2026',rute:'BPN ↔ PKU',fleet:'FLEET II'},
+    {icon:'🛳',name:'SPOB Nusantara Prima',spec:'800 DWT · GT 512',grad:'linear-gradient(135deg,#134e3a,#10B981)',klaim:'5 voyage',kc:'text-emerald-600',wr:'80.0%',nilai:'Rp 380 jt',last:'5 Jun 2026',rute:'NNK ↔ TRK',fleet:'FLEET III'},
+  ];
+  return(
+    <div className="page-anim">
+      <Topbar title="Laporan Per Kapal" meta="Performa dan riwayat klaim masing-masing armada" currentUser={user}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'Per Kapal',active:true}]} fwd={<FwdBtn label="Analisis Detail →" onClick={()=>navTo('p-detail')}/>}/>
+      <div className="p-6">
+        <Bcrumb items={[{label:'🏠 Dashboard',page:'p-dashboard'},{label:'Per Kapal'}]} navTo={navTo}/>
+        <p className="text-[12px] text-slate-500 mb-5">Ringkasan klaim dan win rate per kapal dalam armada BGP yang beroperasi untuk Pertamina.</p>
+        <div className="grid grid-cols-3 gap-4 mb-4">
+          {vessels.map(v=>(
+            <Card key={v.name}>
+              <div className="p-4 text-white" style={{background:v.grad}}>
+                <div className="flex items-center justify-between mb-2"><span className="text-[22px]">{v.icon}</span><Tag color="gray">{v.fleet}</Tag></div>
+                <div className="text-[13px] font-black">{v.name}</div><div className="text-[10px] opacity-70 mt-0.5">{v.spec}</div>
+              </div>
+              <div className="p-4"><SRow label="Total Klaim Aktif" val={v.klaim} vc={v.kc}/><SRow label="Win Rate" val={v.wr} vc="text-emerald-600"/><SRow label="Nilai Klaim Total" val={v.nilai}/><SRow label="Terakhir Beroperasi" val={v.last}/><SRow label="Rute Dominan" val={v.rute}/></div>
+            </Card>
+          ))}
+        </div>
+        <Card>
+          <CHdr title="📊 Perbandingan Win Rate Seluruh Armada"/>
+          <div className="p-4 space-y-3">
+            {[{n:'SPOB Sultan Samudera',wr:42.8,c:'#F59E0B',tc:'text-amber-500'},{n:'MT Barokah Jaya',wr:61.1,c:'#10B981',tc:'text-emerald-600'},{n:'SPOB Nusantara Prima',wr:80,c:'#3B82F6',tc:'text-blue-600'},{n:'Rata-rata Armada BGP',wr:55.6,c:'#8B5CF6',tc:'text-purple-600'}].map(b=>(
+              <div key={b.n}>
+                <div className="flex justify-between text-[11px] mb-1.5"><span className="font-bold text-slate-700">{b.n}</span><span className={`font-bold ${b.tc}`}>{b.wr}%</span></div>
+                <div className="h-[7px] bg-slate-200 rounded-full overflow-hidden"><div className="h-full rounded-full" style={{width:`${b.wr}%`,background:b.c}}/></div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  PANDUAN
+// ═══════════════════════════════════════════════════════
+function Guide({navTo,onBack,user}){
+  const secs=[
+    {num:1,title:'Kartu KPI (Key Performance Indicator)',cards:[
+      {e:'📋',t:'Total Klaim',d:'Menampilkan jumlah total voyage yang diklaim oleh PIS dalam periode aktif. Mencakup semua jenis klaim (Slow Speed, Over Bunker, maupun gabungan). Angka berubah real-time jika ada voyage baru ditambahkan.'},
+      {e:'💰',t:'Nilai Klaim PIS',d:'Total nilai rupiah yang diklaim oleh PIS terhadap BGP. Ini adalah jumlah yang harus ditanggung jika seluruh klaim diterima. Tujuan CGA adalah menekan angka ini melalui kontra klaim.'},
+      {e:'✅',t:'Berhasil Ditolak',d:'Jumlah klaim yang berhasil dibantah/ditolak oleh tim BGP. Semakin tinggi angka ini, semakin efektif kerja tim CGA. Win rate = Berhasil Ditolak ÷ (Berhasil + Kalah) × 100%.'},
+      {e:'🛡',t:'Nilai Diselamatkan',d:'Total nilai rupiah yang berhasil tidak dibayar karena kontra klaim diterima. Target ideal: nilai diselamatkan ≥ 50% dari total klaim PIS.'},
+    ]},
+    {num:2,title:'Fitur Baru v3.2 — Export, Input & Progress',cards:[
+      {e:'⬇',t:'Export Excel & CSV',d:'Tombol "⬇ Excel" dan "⬇ CSV" di header tabel mengunduh data klaim ke file yang bisa dibuka di Excel/Google Sheets. Excel export mempertahankan warna status, CSV export cocok untuk import ke sistem lain.'},
+      {e:'➕',t:'Tambah / Edit Voyage',d:'Tombol "+ Tambah" (untuk Admin/Operator) membuka form input voyage baru. Klik ✏️ di kolom Aksi untuk edit, 🗑 untuk hapus. Semua perubahan langsung tersimpan di sesi ini.'},
+      {e:'📌',t:'Progress Sanggahan',d:'Halaman baru di sidebar untuk tracking posisi setiap klaim: ✅ Selesai, ⏳ On Proses, 🚨 Overdue, 🆕 Baru. Badge "H" menunjukkan hari yang sudah berjalan. Item Overdue berkedip merah sebagai alert.'},
+      {e:'🏷',t:'Filter Fleet',d:'Di atas tabel klaim terdapat tombol filter Fleet I–V. Gunakan untuk fokus analisis pada fleet tertentu saja. Bisa dikombinasikan dengan filter status dan jenis klaim.'},
+    ]},
+    {num:3,title:'Grafik & Visualisasi',cards:[
+      {e:'📈',t:'Cara Membaca Grafik Garis',d:'Grafik tren menampilkan jumlah klaim per bulan:\n• Biru = Slow Speed\n• Oranye = Over Bunker\nTren naik = frekuensi klaim meningkat. Bulan dengan lonjakan perlu analisis operasional lebih lanjut.'},
+      {e:'🍩',t:'Cara Membaca Grafik Donut',d:'Donut chart menampilkan proporsi jenis klaim dari total.\n• Biru: Slow Speed\n• Oranye: Over Bunker\n• Ungu: Gabungan\nKlik segmen atau legend untuk filter tabel secara langsung.'},
+    ]},
+    {num:4,title:'Win Rate & Status',cards:[
+      {e:'🏆',t:'Gauge Win Rate',d:'Speedometer setengah lingkaran menunjukkan persentase keberhasilan kontra klaim BGP.\n\nWin Rate = Klaim Menang ÷ (Menang + Kalah) × 100%\n(Klaim "Proses" tidak dihitung)'},
+      {e:'📊',t:'Status Pill di Tabel',d:'Label status berwarna:\n• Menang (hijau) — Kontra klaim diterima PIS\n• Proses (biru) — Masih dalam pembahasan\n• Kalah (merah) — Klaim PIS diterima / BGP bayar\n• Pending (oranye) — Belum ada respons'},
+    ]},
+    {num:5,title:'Navigasi & Role Access',cards:[
+      {e:'🗂',t:'Menu Navigasi Kiri',d:'Sidebar kiri adalah navigasi utama. Badge merah di "Progress Sanggahan" menandai jumlah item overdue.\n• Superadmin & Admin: akses semua halaman\n• Operator: tidak bisa akses Panduan & Analisis Detail\n• Viewer: hanya Dashboard, Kapal, dan Panduan\n• Auditor: semua kecuali halaman Admin'},
+      {e:'🖨',t:'Print & Export',d:'Tombol Print di topbar membuka dialog print browser. Tombol Export di header tabel mengunduh data ke Excel atau CSV. Auditor dan Viewer dapat export tapi tidak bisa edit atau tambah data.'},
+    ]},
+  ];
+  return(
+    <div className="page-anim">
+      <Topbar title="Panduan Tampilan Dashboard" meta="Penjelasan setiap komponen visualisasi" currentUser={user} extra={<Tag>📖 Referensi</Tag>}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'Panduan Tampilan',active:true}]} fwd={<FwdBtn label="🏠 Dashboard" onClick={()=>navTo('p-dashboard')}/>}/>
+      <div className="p-6">
+        <p className="text-[12px] text-slate-500 mb-6">Halaman ini menjelaskan arti, cara membaca, dan cara interpretasi setiap elemen tampilan yang ada di dashboard ini.</p>
+        {secs.map(s=>(
+          <div key={s.num} className="mb-7">
+            <div className="flex items-center gap-2 text-[14px] font-black text-[#1B2A4A] pb-2.5 border-b-2 border-blue-500 mb-4">
+              <div className="w-6 h-6 bg-blue-500 rounded-full text-white text-[10px] font-black flex items-center justify-center flex-shrink-0">{s.num}</div>{s.title}
+            </div>
+            <div className={`grid gap-3 ${s.cards.length===1?'grid-cols-1':'grid-cols-2'}`}>
+              {s.cards.map((c,i)=>(
+                <div key={i} className="bg-white border border-slate-200 rounded-xl p-4">
+                  <div className="text-[12.5px] font-bold text-[#1B2A4A] mb-1.5 flex items-center gap-1.5"><span className="text-[16px]">{c.e}</span>{c.t}</div>
+                  <div className="text-[11.5px] text-slate-500 leading-relaxed whitespace-pre-line">{c.d}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  TIMELINE
+// ═══════════════════════════════════════════════════════
+function Timeline({navTo,onBack,user,openModal}){
+  const [tab,setTab]=useState('tahap');
+  const tl=[
+    {dot:'done',date:'15 JANUARI 2026 · 09:00 WIB',label:'Klaim #579 Diterima dari PIS2330',desc:'Surat klaim resmi diterima dari PT Pertamina International Shipping mencakup 40+ voyage SPOB Sultan Samudera dengan total nilai awal Rp 2.45 miliar. Klaim mencakup pelanggaran Slow Speed dan Over Bunker periode Jan–Des 2025.',bc:'bg-emerald-100 text-emerald-800',bt:'Diterima',doc:'📎 Dok: Surat_Klaim_PIS_579_2026.pdf · 3.2 MB'},
+    {dot:'done',date:'16–19 JANUARI 2026',label:'Distribusi Internal & Pembentukan Tim',desc:'Klaim didistribusikan ke departemen terkait: CGA, Operation, Technical, dan Finance. Tim kontra klaim dibentuk dengan koordinator dari CGA. Rapat pertama dilakukan tanggal 19 Jan untuk pembagian tugas per voyage.',bc:'bg-blue-100 text-blue-800',bt:'Internal'},
+    {dot:'done',date:'20–31 JANUARI 2026',label:'Analisis & Verifikasi Data (42 Voyage)',desc:'Tim melakukan review menyeluruh terhadap data AIS, log mesin, sertifikat kapal, dan laporan cuaca BMKG untuk setiap voyage. 18 voyage langsung teridentifikasi dapat dibantah, 16 butuh data tambahan, 8 tidak dapat dibantah.',bc:'bg-blue-100 text-blue-800',bt:'Analisis',doc:'📊 Master_Cable_579_Analysis_Jan2026.xlsx · 42 voyage'},
+    {dot:'done',date:'1–15 FEBRUARI 2026',label:'Pengiriman Kontra Batch 1 (12 Voyage)',desc:'Surat kontra klaim batch pertama dikirimkan untuk 12 voyage dengan bukti paling kuat: data BMKG cuaca buruk, log kecepatan AIS, dan sertifikat draft survey muatan. Respons PIS ditunggu dalam 30 hari kerja.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim',doc:'📎 Surat_Kontra_579_Batch1_Feb2026.pdf · 12 voyage · 8.4 MB'},
+    {dot:'done',date:'20 FEBRUARI 2026',label:'Respons PIS Batch 1 — 8 Diterima, 4 Ditolak',desc:'PIS merespons: 8 voyage kontra klaim diterima (status Menang), 4 voyage masih diperdebatkan dengan permintaan data tambahan berupa log mesin asli dan sertifikat kalibrasi flowmeter.',bc:'bg-emerald-100 text-emerald-800',bt:'8 Menang',bc2:'bg-red-100 text-red-800',bt2:'4 Disputed'},
+    {dot:'done',date:'1–31 MARET 2026',label:'Pengiriman Kontra Batch 2 (10 Voyage)',desc:'Batch kedua mencakup 10 voyage kategori Over Bunker. Dilampirkan data konsumsi BBM aktual dari log mesin, perbandingan draft awal vs akhir, dan justifikasi operasional.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim',doc:'📎 Surat_Kontra_579_Batch2_Mar2026.pdf · 10 voyage · 6.1 MB'},
+    {dot:'done',date:'15 APRIL 2026',label:'Respons PIS Batch 2 — 6 Diterima, 4 Negosiasi',desc:'6 voyage Over Bunker berhasil ditolak klaim PIS. 4 voyage masuk jalur negosiasi nilai — PIS mengakui ada faktor operasional tapi meminta sharing denda 50:50.',bc:'bg-emerald-100 text-emerald-800',bt:'6 Menang',bc2:'bg-amber-100 text-amber-800',bt2:'4 Negosiasi'},
+    {dot:'done',date:'1 MEI – 14 JUN 2026',label:'Pengiriman Kontra Batch 3 & 4 (14 Voyage)',desc:'Batch 3 (7 voyage gabungan SS+OB) dikirim 1 Mei, Batch 4 (7 voyage disputed dari Batch 1) dikirim 15 Mei. 4 voyage Batch 1 disputed akhirnya Menang setelah log mesin dikirim.',bc:'bg-amber-100 text-amber-800',bt:'Dikirim',doc:'📎 Batch3_Mei2026.pdf + Batch4_Mei2026.pdf'},
+    {dot:'active',date:'14 JUNI 2026 · SAAT INI',label:'Menunggu Respons PIS Batch 3 & 4 + Negosiasi Batch 2',desc:'Dalam tahap menunggu: (a) respons PIS atas Batch 3 & 4 — batas 30 hari kerja jatuh pada ±24 Jul 2026, (b) jadwal meeting negosiasi Batch 2 sengketa sedang dikonfirmasi untuk akhir Juni 2026.',bc:'bg-blue-100 text-blue-800',bt:'⟳ Menunggu Respons'},
+    {dot:'pending',date:'TARGET: AGUSTUS 2026',label:'Negosiasi Final dengan PIS',desc:'Pertemuan resmi antara manajemen BGP dan PIS untuk menyelesaikan voyage-voyage yang masih disengketakan.',bc:'bg-slate-100 text-slate-500',bt:'⏳ Belum Dimulai'},
+    {dot:'pending',date:'TARGET: DESEMBER 2026',label:'Penyelesaian & Penutupan Klaim #579',desc:'Target: seluruh 42 voyage memiliki status final (Menang / Bayar / Settled). Pembayaran sisa kewajiban dan penutupan resmi klaim No. 579/PIS2330-PN/2026-S6.',bc:'bg-slate-100 text-slate-500',bt:'⏳ Belum Dimulai'},
+  ];
+  const dotCls={done:'w-3 h-3 rounded-full bg-emerald-500 mt-0.5 flex-shrink-0',active:'w-3 h-3 rounded-full bg-blue-500 ring-4 ring-blue-100 mt-0.5 flex-shrink-0',pending:'w-3 h-3 rounded-full bg-slate-300 mt-0.5 flex-shrink-0'};
+  const voyMini=[
+    {id:'V-2026-042',status:'process',route:'TRK → BPN · Slow Speed · 10 Jun 2026',batch:'Batch 4 — Menunggu respons PIS',bc:'text-blue-600'},
+    {id:'V-2026-041',status:'win',route:'BPN → TRK · Over Bunker · 5 Jun 2026',batch:'Batch 2 — Kontra diterima PIS',bc:'text-emerald-600'},
+    {id:'V-2026-038',status:'win',route:'TRK → NNK · Slow Speed · 28 Mei 2026',batch:'Batch 1 — Arus laut terverifikasi',bc:'text-emerald-600'},
+    {id:'V-2026-035',status:'process',route:'BPN → TRK · Gabungan · 20 Mei 2026',batch:'Batch 3 — Data BMKG pending',bc:'text-amber-600'},
+    {id:'V-2026-031',status:'lost',route:'TRK → BPN · Slow Speed · 12 Mei 2026',batch:'Batch 1 — Bukti tidak cukup',bc:'text-red-600'},
+    {id:'V-2026-028',status:'win',route:'NNK → TRK · Over Bunker · 4 Mei 2026',batch:'Batch 2 — Muatan lebih terbukti',bc:'text-emerald-600'},
+  ];
+  const docs=[
+    {n:1,name:'📎 Surat_Kontra_579_Batch1_Feb2026.pdf',batch:'Batch 1',tgl:'1 Feb 2026',voy:'12 voyage',status:'win',st:'8 Menang · 4 Disputed'},
+    {n:2,name:'📎 Surat_Kontra_579_Batch2_Mar2026.pdf',batch:'Batch 2',tgl:'1 Mar 2026',voy:'10 voyage',status:'win',st:'6 Menang · 4 Negosiasi'},
+    {n:3,name:'📎 Log_Mesin_Disputed_Batch1_Apr2026.zip',batch:'Supp.',tgl:'5 Apr 2026',voy:'4 voyage',status:'win',st:'4 Menang'},
+    {n:4,name:'📎 Surat_Kontra_579_Batch3_Mei2026.pdf',batch:'Batch 3',tgl:'1 Mei 2026',voy:'7 voyage',status:'process',st:'Menunggu'},
+    {n:5,name:'📎 Surat_Kontra_579_Batch4_Mei2026.pdf',batch:'Batch 4',tgl:'15 Mei 2026',voy:'7 voyage',status:'process',st:'Menunggu'},
+    {n:6,name:'📊 Master_Cable_579_FINAL_Jun2026.xlsx',batch:'Internal',tgl:'10 Jun 2026',voy:'42 voyage',status:'process',st:'Referensi Aktif'},
+  ];
+  return(
+    <div className="page-anim">
+      <Topbar title="Timeline Progress Sanggahan" meta="Klaim #579/PIS2330-PN/2026-S6 · Pelacakan tahap demi tahap" currentUser={user} extra={<Tag>Tahap 3 dari 5</Tag>}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'Timeline Sanggahan',active:true}]} fwd={<FwdBtn label="History Klaim →" onClick={()=>navTo('p-history')}/>}/>
+      <div className="p-6">
+        <Bcrumb items={[{label:'🏠 Dashboard',page:'p-dashboard'},{label:'Timeline Sanggahan'}]} navTo={navTo}/>
+        <Card className="mb-5">
+          <CHdr title="📍 Posisi Sanggahan Saat Ini" right={<Tag>60% Selesai</Tag>}/>
+          <div className="px-7 py-5">
+            <div className="flex items-start">
+              {[{icon:'✓',c:'#10B981',tc:'#10B981',l:'Penerimaan Klaim',d:'15 Jan 2026',s:'✔ Selesai',sc:'text-emerald-600',done:true},{icon:'✓',c:'#10B981',tc:'#10B981',l:'Analisis & Verifikasi',d:'20 Jan 2026',s:'✔ Selesai',sc:'text-emerald-600',done:true},{icon:'↗',c:'#3B82F6',tc:'#3B82F6',l:'Pengiriman Kontra',d:'Feb – Jun 2026',s:'⟳ Berjalan',sc:'text-blue-600'},{icon:'4',c:'#E2E8F0',tc:'#94A3B8',l:'Negosiasi PIS',d:'Target: Ags 2026',s:'⏳ Menunggu',sc:'text-slate-400'},{icon:'5',c:'#E2E8F0',tc:'#94A3B8',l:'Penyelesaian Final',d:'Target: Des 2026',s:'⏳ Menunggu',sc:'text-slate-400'}].map((s,i,arr)=>(
+                <div key={i} className="flex-1 text-center relative">
+                  {i<arr.length-1&&<div className="absolute top-4 left-1/2 right-0 h-[3px]" style={{background:s.done?'#10B981':'#E2E8F0'}}/>}
+                  <div className="relative z-10 w-8 h-8 rounded-full mx-auto flex items-center justify-center font-black text-[13px]" style={{background:s.c,color:s.done||i===2?'white':'#94A3B8'}}>{s.icon}</div>
+                  <div className="mt-2 text-[10.5px] font-bold" style={{color:s.tc}}>{s.l}</div>
+                  <div className="text-[9.5px] text-slate-400">{s.d}</div>
+                  <div className={`text-[9.5px] font-semibold mt-0.5 ${s.sc}`}>{s.s}</div>
+                </div>
+              ))}
+            </div>
+            <div className="bg-slate-50 rounded-lg px-4 py-2.5 flex flex-wrap gap-5 mt-4 text-[11px]">
+              {[['Klaim diterima','15 Jan 2026'],['Hari berjalan','150 hari'],['Kontra terkirim','26 dari 42 voyage'],['Sisa batas waktu','184 hari']].map(([k,v],i)=>(
+                <span key={i}><span className="text-slate-500">{k}:</span> <strong className={i===3?'text-amber-600':''}>{v}</strong></span>
+              ))}
+            </div>
+          </div>
+        </Card>
+        <Card>
+          <CHdr title="📋 Detail Timeline Per Tahap"/>
+          <div className="px-4 pt-3 border-b border-slate-200">
+            <div className="flex gap-0">
+              {[['tahap','📌 Per Tahap'],['voyage','🚢 Per Voyage'],['dokumen','📄 Dokumen']].map(([id,lb])=>(
+                <button key={id} onClick={()=>setTab(id)} className={`px-4 py-2 text-[11.5px] font-semibold border-b-2 transition-all ${tab===id?'border-blue-500 text-blue-600':'border-transparent text-slate-500 hover:text-slate-700'}`}>{lb}</button>
+              ))}
+            </div>
+          </div>
+          <div className="p-4">
+            {tab==='tahap'&&(
+              <div>{tl.map((item,i)=>(
+                <div key={i} className="flex gap-3">
+                  <div className="flex flex-col items-center"><div className={dotCls[item.dot]||dotCls.done}/>{i<tl.length-1&&<div className="w-px flex-1 bg-slate-200 my-1 min-h-[14px]"/>}</div>
+                  <div className="pb-4 min-w-0">
+                    <div className="text-[9.5px] text-slate-400 font-bold tracking-wide">{item.date}</div>
+                    <div className="text-[12.5px] font-bold text-slate-800 mt-0.5">{item.label}</div>
+                    <div className="text-[11.5px] text-slate-500 mt-0.5 leading-relaxed">{item.desc}</div>
+                    <div className="flex flex-wrap gap-1.5 mt-1.5">
+                      {item.bt&&<span className={`text-[9.5px] font-semibold px-2 py-0.5 rounded ${item.bc}`}>{item.bt}</span>}
+                      {item.bt2&&<span className={`text-[9.5px] font-semibold px-2 py-0.5 rounded ${item.bc2}`}>{item.bt2}</span>}
+                    </div>
+                    {item.doc&&<div className="text-[10.5px] text-slate-400 mt-1 italic">{item.doc}</div>}
+                  </div>
+                </div>
+              ))}</div>
+            )}
+            {tab==='voyage'&&(
+              <div>
+                <p className="text-[11.5px] text-slate-500 mb-3">Klik voyage untuk melihat detail dan history perubahan status.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {voyMini.map(v=>(
+                    <div key={v.id} onClick={()=>openModal(v.id)} className="border border-slate-200 rounded-xl p-3 cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all">
+                      <div className="flex items-center gap-2 mb-1"><span className="text-[12px] font-bold text-slate-800">{v.id}</span><Pill status={v.status} small/></div>
+                      <div className="text-[11px] text-slate-500">{v.route}</div>
+                      <div className={`text-[11px] font-semibold mt-0.5 ${v.bc}`}>{v.batch}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {tab==='dokumen'&&(
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[11.5px]">
+                  <thead><tr>{['No.','Nama Dokumen','Batch','Tgl Kirim','Voyage','Status'].map(h=><th key={h} className="bg-slate-50 px-3 py-2 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wide border-b border-slate-200 whitespace-nowrap">{h}</th>)}</tr></thead>
+                  <tbody>{docs.map(d=>(
+                    <tr key={d.n} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+                      <td className="px-3 py-2">{d.n}</td><td className="px-3 py-2 font-medium">{d.name}</td>
+                      <td className="px-3 py-2"><Tag>{d.batch}</Tag></td><td className="px-3 py-2 whitespace-nowrap">{d.tgl}</td>
+                      <td className="px-3 py-2">{d.voy}</td><td className="px-3 py-2"><Pill status={d.status}/> <span className="text-[10.5px] text-slate-500 ml-1">{d.st}</span></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  HISTORY
+// ═══════════════════════════════════════════════════════
+function History({navTo,onBack,user}){
+  const [flt,setFlt]=useState('all');
+  const juni=[
+    {cat:'status',time:'14 Jun 2026',td:'08:15 WIT',actor:'Miswan (CGA)',action:' mengupdate status',badges:[{c:'bg-blue-100 text-blue-800',t:'V-2026-042'},{c:'bg-amber-100 text-amber-800',t:'Pending → Proses'}],note:'Data AIS diverifikasi, surat kontra disiapkan untuk Batch 4'},
+    {cat:'komunikasi',time:'12 Jun 2026',td:'14:30 WIT',actor:'PIS2330',action:' mengirim reminder via email',badges:[],note:'Permintaan update progress Batch 3 & 4 yang belum direspons. Tenggat diminta paling lambat 30 Jun 2026.'},
+    {cat:'internal',time:'10 Jun 2026',td:'09:00 WIT',actor:'Tim CGA',action:' rapat koordinasi internal',badges:[],note:'Review progress 42 voyage. Prioritaskan respons Batch 3 & 4. Jadwal meeting negosiasi Batch 2 dengan PIS ditetapkan akhir Juni 2026.'},
+    {cat:'dokumen',time:'5 Jun 2026',td:'11:00 WIT',actor:'Miswan (CGA)',action:' mengunggah dokumen tambahan',badges:[],note:'📎 BMKG_Data_Jun2026_TRK-BPN.pdf untuk mendukung Batch 3 voyage gabungan'},
+    {cat:'status',time:'2 Jun 2026',td:'16:45 WIT',actor:'PIS2330',action:' mengkonfirmasi status',badges:[{c:'bg-emerald-100 text-emerald-800',t:'V-2026-041 → Menang'}],note:'Kontra klaim Over Bunker V-2026-041 diterima. Nilai klaim Rp 42.1 jt dibatalkan.'},
+  ];
+  const mei=[
+    {cat:'dokumen',time:'15 Mei 2026',td:'10:00 WIT',actor:'Miswan (CGA)',action:' mengirim Batch 4',badges:[],note:'📎 7 voyage disputed Batch 1 dikirim ulang dengan dokumen log mesin lengkap. Via surat resmi No. 124/BGP-CGA/V/2026.'},
+    {cat:'status',time:'10 Mei 2026',td:'08:00 WIT',actor:'PIS2330',action:' merespons Batch 2',badges:[{c:'bg-emerald-100 text-emerald-800',t:'6 Voyage → Menang'},{c:'bg-amber-100 text-amber-800',t:'4 Voyage → Negosiasi'}],note:'6 voyage Over Bunker Batch 2 diterima. 4 voyage masuk jalur negosiasi, PIS ajukan sharing 50:50.'},
+    {cat:'dokumen',time:'1 Mei 2026',td:'09:30 WIT',actor:'Miswan (CGA)',action:' mengirim Batch 3',badges:[],note:'📎 7 voyage gabungan SS+OB. Surat No. 118/BGP-CGA/V/2026 via email resmi CGA ke PIS2330.'},
+    {cat:'internal',time:'28 Apr 2026',td:'14:00 WIT',actor:'Tim CGA + Legal',action:' menyusun posisi negosiasi',badges:[],note:'Rapat persiapan untuk merespons tawaran 50:50 PIS. Keputusan: tolak sharing, minta pembebasan penuh dengan bukti operasional tambahan.'},
+  ];
+  const april=[
+    {cat:'status',time:'10 Apr 2026',td:'09:00 WIT',actor:'PIS2330',action:' menerima dokumen susulan Batch 1',badges:[{c:'bg-emerald-100 text-emerald-800',t:'4 Voyage → Menang'}],note:'Log mesin asli terbukti mendukung kontra klaim. 4 voyage disputed Batch 1 akhirnya diterima.'},
+    {cat:'dokumen',time:'5 Apr 2026',td:'11:30 WIT',actor:'Dept. Technical',action:' menyerahkan log mesin original',badges:[],note:'📎 Engine_Log_V2026_Disputed_Apr2026.zip — 4 voyage, 124 halaman scan dokumen fisik.'},
+    {cat:'komunikasi',time:'1 Apr 2026',td:'10:00 WIT',actor:'PIS2330',action:' mengirim surat permintaan data',badges:[],note:'Permintaan resmi log mesin asli dan sertifikat kalibrasi flowmeter untuk 4 voyage disputed Batch 1. Tenggat: 15 Apr 2026.'},
+  ];
+  const HLI=({item})=>{
+    if(flt!=='all'&&flt!==item.cat)return null;
+    return(
+      <div className="grid gap-2 py-2.5 border-b border-slate-100 last:border-0 text-[11.5px]" style={{gridTemplateColumns:'90px 1fr'}}>
+        <div className="text-slate-400 text-[10.5px]"><strong className="text-slate-700 block">{item.time}</strong>{item.td}</div>
+        <div>
+          <span className="font-bold text-blue-600">{item.actor}</span><span className="text-slate-600">{item.action}</span>
+          {item.badges.map((b,i)=><span key={i} className={`inline-block text-[9.5px] font-semibold px-1.5 py-0.5 rounded ml-1.5 ${b.c}`}>{b.t}</span>)}
+          {item.note&&<div className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{item.note}</div>}
+        </div>
+      </div>
+    );
+  };
+  return(
+    <div className="page-anim">
+      <Topbar title="History Perubahan Klaim" meta="Log audit lengkap setiap perubahan status dan tindakan" currentUser={user} extra={<Tag color="green">47 Entri</Tag>}/>
+      <SubBar showBack onBack={onBack} crumbs={[{label:'🏠 Dashboard',page:'p-dashboard',nav:navTo},{label:'History Klaim',active:true}]} fwd={<FwdBtn label="Panduan →" onClick={()=>navTo('p-guide')}/>}/>
+      <div className="p-6">
+        <Bcrumb items={[{label:'🏠 Dashboard',page:'p-dashboard'},{label:'History Klaim'}]} navTo={navTo}/>
+        <div className="flex flex-wrap gap-2 items-center bg-white border border-slate-200 rounded-lg px-4 py-2.5 mb-5">
+          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Filter:</span>
+          {[['all','Semua (47)'],['status','Status (18)'],['dokumen','Dokumen (12)'],['komunikasi','Komunikasi (10)'],['internal','Internal (7)']].map(([id,lb])=>(
+            <button key={id} onClick={()=>setFlt(id)} className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-all ${flt===id?'bg-blue-500 border-blue-500 text-white':'bg-white border-slate-200 text-slate-500 hover:border-blue-400'}`}>{lb}</button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 space-y-4">
+            {[['📋 Log Terbaru — Juni 2026','14 Entri',juni],['📋 Log Mei 2026','11 Entri',mei],['📋 Log April 2026','9 Entri',april]].map(([title,tag,items])=>(
+              <Card key={title}><CHdr title={title} right={<Tag>{tag}</Tag>}/><div className="px-4 py-1">{items.map((it,i)=><HLI key={i} item={it}/>)}</div></Card>
+            ))}
+          </div>
+          <div className="space-y-4">
+            <Card><CHdr title="📊 Ringkasan Perubahan Status"/>
+              <div className="p-4">
+                <p className="text-[11px] text-slate-500 mb-3">Total perubahan status sejak 15 Jan 2026</p>
+                <SRow label="Pending → Proses" val="26 perubahan" vc="text-blue-600"/>
+                <SRow label="Proses → Menang ✅" val="18 perubahan" vc="text-emerald-600"/>
+                <SRow label="Proses → Kalah ❌" val="8 perubahan" vc="text-red-500"/>
+                <SRow label="Proses → Negosiasi" val="4 perubahan" vc="text-amber-600"/>
+                <SRow label="Menang (Dikonfirmasi)" val="18 voyage" vc="text-emerald-600"/>
+                <SRow label="Masih berjalan" val="16 voyage" vc="text-blue-600"/>
+              </div>
+            </Card>
+            <Card><CHdr title="👥 Kontributor History"/>
+              <div className="p-4">
+                <SRow label="Miswan (CGA)" val="24 tindakan"/><SRow label="PIS2330 (Eksternal)" val="11 respons"/>
+                <SRow label="Dept. Technical" val="7 dokumen"/><SRow label="Tim Legal BGP" val="5 tindakan"/>
+              </div>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+//  APP ROOT
+// ═══════════════════════════════════════════════════════
+function App(){
+  const [users]=useState(USERS_INIT);
+  const [user,setUser]=useState(null);
+  const [page,setPage]=useState('p-dashboard');
+  const [hist,setHist]=useState([]);
+  const [modal,setModal]=useState(null);
+  const [claimRows,setClaimRows]=useState(CLAIM_ROWS_INIT);
+
+  const canAccess=useCallback(id=>{if(!user)return false;return user.pages==='all'||user.pages.includes(id);},[user]);
+  const navTo=useCallback(id=>{
+    if(!canAccess(id)){alert(`Akses terbatas!\nRole "${user?.role||'guest'}" tidak dapat mengakses halaman ini.\nHubungi Admin CGA.`);return;}
+    setHist(h=>[...h,page]);setPage(id);window.scrollTo(0,0);
+  },[canAccess,page,user]);
+  const goBack=useCallback(()=>{setHist(h=>{const n=[...h];const p=n.pop()||'p-dashboard';setPage(p);return n;});window.scrollTo(0,0);},[]);
+  const logout=()=>{setUser(null);setPage('p-dashboard');setHist([]);setModal(null);};
+  const props={navTo,onBack:goBack,user,openModal:setModal,claimRows,setClaimRows};
+
+  return(
+    <div style={{fontFamily:"'Inter',sans-serif"}}>
+      {!user&&<Login onLogin={u=>setUser(u)} users={users}/>}
+      {user&&(
+        <>
+          <Sidebar page={page} navTo={navTo} user={user} logout={logout}/>
+          <main className="ml-[220px] min-h-screen">
+            {page==='p-dashboard'&&<Dashboard {...props}/>}
+            {page==='p-detail'&&<Detail {...props}/>}
+            {page==='p-vessel'&&<Vessel {...props}/>}
+            {page==='p-guide'&&<Guide {...props}/>}
+            {page==='p-timeline'&&<Timeline {...props}/>}
+            {page==='p-history'&&<History {...props}/>}
+            {page==='p-progress'&&<Progress {...props}/>}
+          </main>
+          {modal&&<VoyageModal id={modal} onClose={()=>setModal(null)} navTo={navTo}/>}
+        </>
+      )}
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
